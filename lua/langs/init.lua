@@ -7,7 +7,6 @@
 -- Supported language-pack layouts:
 --   lua/langs/name.lua
 --   lua/langs/name/name.lua
---   lua/langs/group/name.lua
 --
 -- Feature modules:
 --   lua/langs/name/dap.lua
@@ -29,21 +28,6 @@ assert(
 local module_path = vim.fn.resolve(source:sub(2))
 local config_root = vim.fn.fnamemodify(module_path, ":p:h:h:h")
 local langs_root = vim.fs.joinpath(config_root, "lua", "langs")
-
--- Explicitly declare grouped language-pack entry points.
---
--- The key is the group directory.
--- Each entry maps:
---   language-pack name = entry-point filename without .lua
---
--- Do not add feature modules such as dap.lua, lsp.lua,
--- or format.lua to this table.
-local grouped_packs = {
-  c_cpp = {
-    c = "c",
-    cpp = "cpp",
-  },
-}
 
 -- Return the absolute root of this Neovim configuration.
 function M.root()
@@ -67,19 +51,6 @@ local function register_pack(modules, name, module)
   modules[name] = module
 end
 
--- Return sorted keys from a table.
-local function sorted_keys(tbl)
-  local keys = {}
-
-  for key in pairs(tbl) do
-    keys[#keys + 1] = key
-  end
-
-  table.sort(keys)
-
-  return keys
-end
-
 -- Discover language packs and resolve their module paths.
 local function discover_packs()
   local packs = {}
@@ -99,68 +70,25 @@ local function discover_packs()
       end
 
     elseif entry_type == "directory" then
+      -- Layout: lua/langs/name/name.lua
+      --
+      -- The matching name.lua file is the language-pack
+      -- entry point. Other files in this directory are
+      -- feature modules or helpers.
+      --
+      -- Directories without a matching entry point are ignored.
       local directory = vim.fs.joinpath(langs_root, name)
+      local nested_entry = vim.fs.joinpath(
+        directory,
+        name .. ".lua"
+      )
 
-      -- Layout: lua/langs/group/name.lua
-      --
-      -- Grouped directories are discovered exclusively through
-      -- the explicit grouped_packs table above.
-      --
-      -- This prevents feature-only directories and arbitrary
-      -- feature modules from becoming language packs.
-      local group = grouped_packs[name]
-
-      if group then
-        for _, pack_name in ipairs(sorted_keys(group)) do
-          local entry_name = group[pack_name]
-
-          assert(
-            type(entry_name) == "string" and entry_name ~= "",
-            string.format(
-              "Invalid grouped language-pack entry for '%s'",
-              pack_name
-            )
-          )
-
-          local entry_path = vim.fs.joinpath(
-            directory,
-            entry_name .. ".lua"
-          )
-
-          assert(
-            vim.fn.filereadable(entry_path) == 1,
-            string.format(
-              "Grouped language pack '%s' is missing its entry point: %s",
-              pack_name,
-              entry_path
-            )
-          )
-
-          register_pack(
-            modules,
-            pack_name,
-            "langs." .. name .. "." .. entry_name
-          )
-        end
-
-      else
-        -- Layout: lua/langs/name/name.lua
-        --
-        -- The matching name.lua file is the language-pack
-        -- entry point. Other files in this directory are
-        -- feature modules or helpers.
-        local nested_entry = vim.fs.joinpath(
-          directory,
-          name .. ".lua"
+      if vim.fn.filereadable(nested_entry) == 1 then
+        register_pack(
+          modules,
+          name,
+          "langs." .. name .. "." .. name
         )
-
-        if vim.fn.filereadable(nested_entry) == 1 then
-          register_pack(
-            modules,
-            name,
-            "langs." .. name .. "." .. name
-          )
-        end
       end
     end
   end

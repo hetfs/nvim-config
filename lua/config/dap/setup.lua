@@ -1,6 +1,7 @@
+ 
 -- DAP configuration.
--- Configure the debugging interface, visual indicators,
--- virtual text, automatic UI management, and debugger adapters.
+-- Configure debugger adapters, the debugging interface,
+-- visual indicators, virtual text, and automatic UI management.
 
 local M = {}
 
@@ -172,6 +173,14 @@ function M.setup()
   -- Automatic UI Management
   -- ============================================================
 
+  -- Clear existing callbacks before registering them again.
+  -- This prevents duplicate or stale callbacks if setup runs
+  -- more than once during the Neovim session.
+
+  dap.listeners.after.event_initialized["dapui_config"] = nil
+  dap.listeners.before.event_terminated["dapui_config"] = nil
+  dap.listeners.before.event_exited["dapui_config"] = nil
+
   dap.listeners.after.event_initialized["dapui_config"] = function()
     dapui.open()
   end
@@ -190,7 +199,7 @@ function M.setup()
 
   local adapters = require("config.dap.adapters")
 
-  -- LLDB: Native application debugging.
+  -- LLDB: Native C and C++ debugging.
   dap.adapters.lldb = adapters.lldb
 
   -- OSV: Neovim Lua runtime debugging.
@@ -200,13 +209,14 @@ function M.setup()
   -- Language-specific Configurations
   -- ============================================================
 
- -- Lua: Neovim Lua runtime debugging.
-require("langs.lua.dap").setup()
+  -- Neovim Lua debugging.
+  require("langs.lua.dap").setup()
 
--- C and C++: Native application debugging.
-require("langs.c_cpp.dap").setup()
+  -- C debugging.
+  require("langs.c.dap").setup()
 
+  -- C++ debugging.
+  require("langs.cpp.dap").setup()
 end
 
 return M
-

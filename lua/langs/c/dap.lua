@@ -1,4 +1,5 @@
--- C and C++ debugging configuration.
+ 
+-- C debugging configuration.
 -- The shared DAP setup owns adapter registration.
 --
 -- Requirements:
@@ -7,7 +8,7 @@
 --   - GCC or Clang
 --
 -- Features:
---   - Launch compiled C and C++ executables.
+--   - Launch compiled C executables.
 --   - Select the executable interactively.
 --   - Use the current working directory.
 --   - Stop at program entry.
@@ -24,7 +25,7 @@ function M.setup()
 
   local function select_executable()
     local path = vim.fn.input(
-      "Executable: ",
+      "C executable: ",
       vim.fn.getcwd() .. "/",
       "file"
     )
@@ -33,48 +34,30 @@ function M.setup()
       return dap.ABORT
     end
 
-    return path
+    return vim.fn.fnamemodify(path, ":p")
   end
-
-  -- ============================================================
-  -- Shared Launch Configuration
-  -- ============================================================
-
-  local launch_configuration = {
-    type = "lldb",
-    request = "launch",
-
-    program = select_executable,
-
-    cwd = function()
-      return vim.fn.getcwd()
-    end,
-
-    stopOnEntry = true,
-    args = {},
-    runInTerminal = false,
-  }
 
   -- ============================================================
   -- C Debugging
   -- ============================================================
 
   dap.configurations.c = {
-    vim.tbl_extend("force", launch_configuration, {
+    {
       name = "Launch C Executable",
-    }),
-  }
+      type = "lldb",
+      request = "launch",
 
-  -- ============================================================
-  -- C++ Debugging
-  -- ============================================================
+      program = select_executable,
 
-  dap.configurations.cpp = {
-    vim.tbl_extend("force", launch_configuration, {
-      name = "Launch C++ Executable",
-    }),
+      cwd = function()
+        return vim.fn.getcwd()
+      end,
+
+      stopOnEntry = true,
+      args = {},
+      runInTerminal = false,
+    },
   }
 end
 
 return M
-
