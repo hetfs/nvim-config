@@ -115,7 +115,7 @@ require("plugins.dap")
 require("config.dap.setup").setup()
 
 require("plugins.colorscheme")
-require("plugins.mni-icons")
+require("plugins.mini-icons")
 require("plugins.trouble")
 
 -- ============================================================
