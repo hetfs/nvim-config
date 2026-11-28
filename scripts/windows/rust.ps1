@@ -1,4 +1,4 @@
-﻿
+
 # ============================================================================
 # Rust Toolchain Installer and MSVC x64 Environment Manager
 # Project: nvim-config
@@ -648,15 +648,26 @@ function Find-VsWhere {
         $properties = Get-ItemProperty -LiteralPath $registryPath `
             -ErrorAction SilentlyContinue
 
-        if ($properties -and $properties.InstallerPath) {
+        # Registry keys do not necessarily contain every Visual Studio
+        # Installer property. Under StrictMode, directly reading a missing
+        # property throws, so inspect the property collection first.
+        $installerPathProperty = $properties.PSObject.Properties['InstallerPath']
+        if (
+            $installerPathProperty -and
+            -not [string]::IsNullOrWhiteSpace([string]$installerPathProperty.Value)
+        ) {
             $candidates.Add(
-                (Join-Path $properties.InstallerPath 'vswhere.exe')
+                (Join-Path ([string]$installerPathProperty.Value) 'vswhere.exe')
             )
         }
 
-        if ($properties -and $properties.SharedInstallationPath) {
+        $sharedPathProperty = $properties.PSObject.Properties['SharedInstallationPath']
+        if (
+            $sharedPathProperty -and
+            -not [string]::IsNullOrWhiteSpace([string]$sharedPathProperty.Value)
+        ) {
             $candidates.Add(
-                (Join-Path $properties.SharedInstallationPath 'vswhere.exe')
+                (Join-Path ([string]$sharedPathProperty.Value) 'vswhere.exe')
             )
         }
     }

@@ -59,6 +59,7 @@ Examples include:
 | Lua | Lua Language Server and StyLua |
 | Python | `ty` and Ruff |
 | Tree-sitter | Tree-sitter CLI, GNU tar, cURL, and a compatible C compiler |
+| C/C++ debugging | LLVM `lldb-dap` and a compatible compiler toolchain |
 | Other languages | Language servers, formatters, linters, runtimes, and debuggers required by the corresponding language packs |
 
 Neovim plugins do not automatically install these external executables. Manage them separately using the documented installation procedures.
@@ -75,15 +76,9 @@ It also:
 
 It does not install every external executable used by the configuration.
 
-The data-language pack has a dedicated Windows installation entry point:
-
-```powershell
-.\scripts\install\windows\data-pack.ps1
-```
-
 This orchestrates the YAML, JSON, optional jq-lsp, and TOML installers. The `jq` executable is installed separately and checked by the orchestrator.
 
-See [Dependencies](docs/dependencies.md) for installation policies, dependency details, and verification procedures.
+See [Dependencies](docs/architecture/dependencies.md) for installation policies, dependency details, and verification procedures.
 
 ## Installation
 
@@ -91,7 +86,7 @@ See [Dependencies](docs/dependencies.md) for installation policies, dependency d
 
 ### Windows
 
-Follow the [Windows installation guide](docs/win-install.md) for:
+Follow the [Windows installation guide](docs/architecture/win-install.md) for:
 
 - Dependency installation.
 - Configuration setup.
@@ -188,12 +183,11 @@ Stage 13 is complete for its defined scope. Future language candidates do not re
 
 ### Language documentation
 
-- [Data Language Pack](docs/data-pack.md)
-- [JSON Support](docs/json-support.md)
-- [jq Support](docs/jq-support.md)
-- [Python Support](docs/python-support.md)
-- [TOML Support](docs/toml-support.md)
-- [YAML Support](docs/yaml-support.md)
+- [JSON Support](docs/architecture/json-support.md)
+- [jq Support](docs/architecture/jq-support.md)
+- [Python Support](docs/architecture/python-support.md)
+- [TOML Support](docs/architecture/toml-support.md)
+- [YAML Support](docs/architecture/yaml-support.md)
 
 ## Architecture and Design Principles
 
@@ -277,6 +271,99 @@ Project root detection does not automatically change Neovim's working directory 
 
 Session reads and writes are explicit rather than automatic.
 
+### Debugging (DAP)
+
+The configuration provides a modular debugging environment using Neovim's native plugin management and the Debug Adapter Protocol.
+
+The current implementation includes:
+
+| Component | Responsibility |
+|---|---|
+| `nvim-dap` | Core DAP client and debugging sessions |
+| `nvim-dap-ui` | Debugging interface |
+| `nvim-nio` | Required asynchronous dependency for DAP UI |
+| `nvim-dap-virtual-text` | Inline variable and expression information |
+| OSV | Debugging Lua code running inside Neovim |
+| `lldb-dap` | Native C and C++ debugging |
+
+Shared DAP initialization and adapter registration are maintained separately from language-specific configurations.
+
+Current configuration structure:
+
+```text
+lua/
+├── config/
+│   └── dap/
+│       ├── adapters.lua
+│       └── setup.lua
+│
+├── langs/
+│   ├── lua/
+│   │   └── dap.lua
+│   └── c_cpp/
+│       └── dap.lua
+│
+├── plugins/
+│   └── 31-dap.lua
+│
+└── config/
+    └── keymaps.lua
+```
+
+All user-facing debugging keymaps remain centralized in `lua/config/keymaps.lua`, using the `<leader>d` namespace.
+
+The shared setup is responsible for:
+
+- DAP initialization.
+- Adapter registration.
+- Debugging signs and highlights.
+- DAP UI configuration.
+- Virtual-text configuration.
+- Session lifecycle integration.
+- Language-specific DAP configuration loading.
+
+Language modules provide their own debugging configurations without duplicating shared adapter registration.
+
+#### Implemented debugging workflows
+
+The current implementation supports:
+
+- Lua debugging through OSV.
+- C debugging through LLDB.
+- C++ debugging through LLDB.
+- Breakpoint management.
+- Conditional breakpoints.
+- Debug session control.
+- Stepping through code.
+- Debug REPL access.
+- Expression evaluation.
+- Variable inspection.
+- DAP UI lifecycle management.
+
+The C and C++ launch configurations expect an already compiled executable with compatible debug symbols. Compilation remains a separate workflow.
+
+OSV is specifically for Lua code running inside Neovim. It is not a standalone Lua interpreter debugger.
+
+#### DAP validation results
+
+All nine reported DAP tests passed:
+
+| Test | Result |
+|---|---|
+| DAP modules load successfully | PASS |
+| LLDB adapter is detected | PASS |
+| DAP UI opens and closes | PASS |
+| DAP keymaps are registered | PASS |
+| Breakpoints work | PASS |
+| Lua OSV debugging works | PASS |
+| C debugging works | PASS |
+| C++ debugging works | PASS |
+| DAP UI closes after termination | PASS |
+
+These results establish successful validation of the tested implementation. They do not establish completion of every planned debugger integration or cross-platform support.
+
+See [DAP Configuration](dap-config.md) for the architecture, plugin selection, debugger dependencies, implementation details, keymaps, and validation strategy.
+
 ## Roadmap and Project Status
 
 The project follows a **31-stage roadmap**.
@@ -294,7 +381,7 @@ Implementation, validation, and formal stage acceptance are tracked separately. 
 | 11 | Manual Formatting | Complete |
 | 12 | Git, Root, and Sessions | In progress; closeout outstanding |
 | 13 | Language Packs | Complete |
-| 14 | Debugging (DAP) | Planned |
+| 14 | Debugging (DAP) | In progress; core DAP, Lua/OSV, C, and C++ tests passed |
 | 15 | Development Workflows | Configuration complete; formal acceptance pending |
 | 16 | Reserved | Scope undefined |
 | 17–20 | Later roadmap stages | Implemented; behavioral/runtime acceptance outstanding |
@@ -303,7 +390,7 @@ Implementation, validation, and formal stage acceptance are tracked separately. 
 | 27–28 | Later roadmap stages | Complete |
 | 29–31 | Later roadmap stages | Planned |
 
-See [Roadmap](docs/roadmap.md) for complete stage definitions, dependencies, implementation progress, and acceptance criteria.
+See [Roadmap](docs/architecture/roadmap.md) for complete stage definitions, dependencies, implementation progress, and acceptance criteria.
 
 ### Outstanding work
 
@@ -340,6 +427,41 @@ Outstanding closeout requirements include:
 - Remaining stage acceptance requirements.
 - Investigation of a headless `project.nvim` history-write warning observed during exit.
 
+#### Stage 14 — Debugging (DAP)
+
+The core DAP implementation is configured and validated.
+
+The following tests pass:
+
+- DAP modules load successfully.
+- LLDB adapter is detected.
+- DAP UI opens and closes.
+- DAP keymaps are registered.
+- Breakpoints work.
+- Lua OSV debugging works.
+- C debugging works.
+- C++ debugging works.
+- DAP UI closes after termination.
+
+All nine reported tests passed.
+
+Remaining work concerns the broader Stage 14 scope:
+
+- Implement and validate Rust debugging through LLDB.
+- Implement and validate Python debugging through debugpy.
+- Implement JavaScript and TypeScript debugging through vscode-js-debug.
+- Implement PowerShell debugging through PowerShell Editor Services.
+- Implement optional Go debugging through Delve.
+- Implement standalone Lua debugging through EmmyLua DAP.
+- Implement Bash debugging through Bash Debug.
+- Document and validate external debugger dependencies.
+- Verify Windows, Linux, and macOS compatibility.
+- Complete remaining regression and stage acceptance checks.
+
+The existing DAP implementation should be preserved. Further work should extend the validated architecture rather than replace it.
+
+Stage 14 remains in progress until its full completion criteria are satisfied.
+
 #### Stage 15 — Development Workflows
 
 The CodeCompanion configuration work is complete.
@@ -361,7 +483,7 @@ The examples below use PowerShell, matching the documented Windows setup.
 ### Check Lua syntax
 
 ```powershell
-nvim --headless -u NONE -l scripts/check-syntax.lua
+nvim --headless -u NONE -l scripts/smoke-tests/check-syntax.lua
 ```
 
 The checker compiles discovered Lua files without executing their contents.
@@ -396,7 +518,7 @@ LuaCheck is a standalone repository check, not a Neovim startup dependency or di
 ### Run the smoke test
 
 ```powershell
-nvim --headless -u init.lua -c "luafile scripts/smoke.lua"
+nvim --headless -u init.lua -c "luafile scripts/smoke-tests/smoke.lua"
 ```
 
 The smoke test checks:
@@ -411,7 +533,7 @@ The smoke test checks:
 
 A passing smoke test does not establish that every workflow behaves correctly during interactive use. Test interactive behavior separately before accepting a stage.
 
-**Important:** Use the `-c "luafile scripts/smoke.lua"` invocation shown above. Do not substitute `-l scripts/smoke.lua` for this smoke-test command. Startup behavior differs and can produce misleading option-check failures.
+**Important:** Use the `-c "luafile scripts/smoke-tests/smoke.lua"` invocation shown above. Do not substitute `-l scripts/smoke.lua` for this smoke-test command. Startup behavior differs and can produce misleading option-check failures.
 
 ### Verify the colorscheme
 
@@ -482,6 +604,35 @@ Each command should return `1` when the executable is available through Neovim's
 A return value of `0` means Neovim cannot find it.
 
 This verifies executable discovery only. Language-server attachment and feature behavior must be tested separately.
+
+### Verify DAP dependencies
+
+The current native C/C++ debugging workflow requires `lldb-dap` to be available through Neovim's executable search path.
+
+Check from PowerShell:
+
+```powershell
+Get-Command lldb-dap
+lldb-dap --version
+```
+
+Inside Neovim, verify executable discovery:
+
+```vim
+:lua print(vim.fn.executable("lldb-dap"))
+```
+
+Expected result:
+
+```text
+1
+```
+
+A successful executable check confirms discovery only. It does not establish that a debugging session can launch successfully.
+
+For Lua/OSV debugging, verify that the OSV plugin is installed and that its adapter configuration loads correctly.
+
+For C and C++, compile the target program with debug symbols and without optimization before starting a debugging session.
 
 ### Check formatting
 
@@ -558,6 +709,7 @@ Lazy-loading is deferred to its assigned roadmap stage and must be validated aga
 | [Roadmap](docs/roadmap.md) | Stage definitions, progress, and acceptance criteria |
 | [Native Workflow Testing](docs/Keymap-test.md) | Interactive workflow testing and diagnostics |
 | [Windows Installation](docs/win-install.md) | Windows setup and installation |
+| [DAP Configuration](dap-config.md) | Debug Adapter Protocol architecture, debugger integrations, dependencies, keymaps, and validation |
 
 Additional language-specific documentation is available in the [Language Support](#language-support) section.
 

@@ -115,7 +115,7 @@ require("plugins.dap")
 require("config.dap.setup").setup()
 
 require("plugins.colorscheme")
-require("plugins.icons")
+require("plugins.mni-icons")
 require("plugins.trouble")
 
 -- ============================================================
@@ -300,6 +300,8 @@ require("plugins.zen-mode")
 require("plugins.better-escape")
 -- require("plugins.noice")
 
+-- Configure debugging.
+require("config.dap.setup").setup()
 -- ============================================================
 -- Keymap Discovery
 -- ============================================================

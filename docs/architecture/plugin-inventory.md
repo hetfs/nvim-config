@@ -65,7 +65,7 @@ The project uses Neovim's built-in `vim.pack` plugin manager.
 - Keep plugin setup explicit.
 - Avoid duplicate installations of shared repositories.
 - Keep plugin loading eager through Stage 15.
-- Evaluate lazy loading in Stage 30 only when measurements and compatibility testing justify it.
+- Evaluate lazy loading in Stage 16 only when measurements and compatibility testing justify it.
 
 ### External tools
 
@@ -75,7 +75,7 @@ Examples include language servers, formatters, linters, debuggers, compiler tool
 
 Their installation requirements should be documented in `docs/dependencies.md` and relevant platform setup instructions.
 
-The project does not adopt Mason as its default external-tool installation mechanism.
+The project does not adopt Mason as its default external-tool installation mechanism. Neovim startup must not silently install or update external executables.
 
 ### Shared plugin repositories
 
@@ -277,37 +277,39 @@ The implementation should remain eager-loaded under the project's current loadin
 
 Stage 13 extends the configuration with selected language-specific support after the foundational LSP, completion, and formatting stages.
 
-The completed baseline contains 11 core language groups and 5 additional integrations.
+The completed baseline contains **13 core language groups and 5 additional integrations**.
 
 #### Core language baseline
 
-The 11 core language groups, in their agreed implementation order, are:
+The 13 core language groups are:
 
-1. Lua
-2. Python
-3. YAML
-4. JSON
-5. Shell
-6. PowerShell
-7. HTML
-8. CSS
-9. JavaScript/TypeScript
-10. Markdown
-11. Rust
+1. C
+2. CSS
+3. HTML
+4. JavaScript/TypeScript
+5. JSON
+6. Lua
+7. Markdown
+8. PowerShell
+9. Python
+10. Rust
+11. Shell
+12. TOML
+13. YAML
 
-HTML and CSS are core language groups. They must not be moved into an optional web pack.
+C is a core language group. HTML and CSS are also core language groups; they must not be moved into an optional web pack.
 
 #### Additional integrations
 
 | Language or integration | Classification | Status |
 |---|---|---|
-| C | Additional | Complete |
 | C++ | Additional | Complete |
 | Docker | Additional | Complete |
-| SQL | Additional | Complete |
+| Go | Additional | Complete |
 | MDX | Additional | Complete |
+| SQL | Additional | Complete |
 
-The five additional integrations extend the language environment without changing the 11-language core baseline or its implementation order.
+These five integrations extend the language environment without changing the 13-language core baseline.
 
 #### Markdown and MDX support
 
@@ -335,7 +337,7 @@ Do not treat these plugins as interchangeable or configure multiple renderers as
 
 `markdown-preview.nvim` is not part of the baseline merely because it appears in this inventory. Its adoption requires a separate decision, configuration, keymap review, dependency review, and validation. Do not reuse mappings already owned by `md-render.nvim` without an explicit mapping decision.
 
-MDX remains an additional integration, not a twelfth core language group. Its parser, language-server, formatting, linting, and other tooling requirements must be documented independently where they differ from Markdown.
+MDX remains an additional integration, not a fourteenth core language group. Its parser, language-server, formatting, linting, and other tooling requirements must be documented independently where they differ from Markdown.
 
 #### Language-pack responsibilities
 
@@ -349,38 +351,136 @@ MDX remains an additional integration, not a twelfth core language group. Its pa
 
 #### Completion boundary
 
-Stage 13 is complete. All 11 core language groups and all 5 additional integrations are implemented and validated.
+Stage 13 is complete. All 13 core language groups and all 5 additional integrations are implemented and validated.
 
 Stage 13 does not reopen Stage 09, close Stage 10, or change the completion status of Stage 11.
 
-### Stage 14 — Development Workflows
+### Stage 14 — Debugging and DAP
 
-**Status:** Planned; selected integrations require final scope and acceptance criteria.
+**Status:** In progress. Shared DAP implementation and initial validation are complete; broader language coverage and formal acceptance remain outstanding.
 
-| Plugin | Intended role | Policy |
-|---|---|---|
-| codecompanion.nvim | AI-assisted chat and inline editing through a local OpenAI-compatible server | Selected; configuration work completed; acceptance status not established |
-
-CodeCompanion is intended to provide an optional AI-assisted development workflow. It must remain independent of the core editing, LSP, completion, and formatting architecture.
-
-Its provider configuration, server requirements, keymaps, and runtime behavior must be documented and validated before the stage is marked complete.
-
-No additional plugin is automatically admitted by this stage. Each proposed workflow must be evaluated against existing native capabilities and plugins before installation.
-
-### Stage 15 — Debugging
-
-**Status:** Deferred.
+Stage 14 introduces Debug Adapter Protocol support through a shared debugging architecture and language-specific debugger configurations.
 
 | Plugin or dependency | Intended role | Policy |
 |---|---|---|
-| nvim-dap | Debug Adapter Protocol client | Deferred |
-| nvim-dap-ui | Debugging interface | Deferred |
-| nvim-nio | Asynchronous dependency where required | Dependency to document if adopted |
-| Debug adapters | Connect to language runtimes and debuggers | External tools; configure selectively |
+| nvim-dap | Debug Adapter Protocol client | Implemented |
+| nvim-dap-ui | Debugging interface | Implemented |
+| nvim-nio | Asynchronous dependency for DAP UI | Implemented |
+| nvim-dap-virtual-text | Display variable values in buffers | Implemented |
+| LLDB DAP adapter (`lldb-dap`) | Debug C and C++ executables | External debugger; configured |
+| nvim-dap-osv | Debug Lua code running inside Neovim | External debugger integration; configured |
+| Language-specific DAP configurations | Define launch and attach workflows | Implemented for Lua, C, and C++ |
 
-Debug adapters are not interchangeable with Neovim plugins. Their installation, compatibility, and language-specific requirements must be documented separately.
+#### Architecture and ownership
 
-The user has deferred DAP implementation. Do not install or configure debugging dependencies until the stage's scope and supported workflows have been defined.
+Shared DAP infrastructure belongs in:
+
+```text
+lua/
+├── config/
+│   └── dap/
+│       ├── adapters.lua
+│       └── setup.lua
+├── langs/
+│   ├── lua/
+│   │   └── dap.lua
+│   └── c_cpp/
+│       └── dap.lua
+└── plugins/
+    └── 31-dap.lua
+```
+
+The plugin entry point loads the shared setup through:
+
+```lua
+require("config.dap.setup").setup()
+```
+
+The `31-dap.lua` filename is the existing plugin-module filename. It does not change the roadmap designation: DAP is Stage 14.
+
+Shared setup owns adapter registration, DAP UI configuration, virtual text, signs, and debugger lifecycle behavior. Language-specific modules own their respective launch and attach configurations.
+
+The central keymap module owns the shared DAP mappings under `<leader>d`. Language packs must not independently redefine the shared debugger controls.
+
+#### Current debugger coverage
+
+- **Lua:** OSV supports debugging Lua code running inside Neovim. Configurations include running a file in a debug Neovim instance and attaching to a running Neovim instance on the configured port.
+- **C:** LLDB DAP launches an already-compiled executable selected by the user.
+- **C++:** Uses the shared LLDB adapter with its own language-specific launch configuration.
+
+C and C++ debugging does not compile the program automatically. The executable must already exist and must be compatible with the debugger environment. Windows debuggers require compatible Windows executables; WSL debuggers require compatible Linux executables.
+
+#### Central DAP mappings
+
+The shared mappings include:
+
+| Mapping | Action |
+|---|---|
+| `<leader>db` | Toggle breakpoint |
+| `<leader>dB` | Set conditional breakpoint |
+| `<leader>dX` | Clear breakpoints |
+| `<leader>dc` | Continue |
+| `<leader>dC` | Run to cursor |
+| `<leader>dg` | Go to line |
+| `<leader>di` | Step into |
+| `<leader>do` | Step out |
+| `<leader>dO` | Step over |
+| `<leader>dP` | Pause |
+| `<leader>dl` | Run last |
+| `<leader>ds` | Disconnect |
+| `<leader>dt` | Terminate |
+| `<leader>dr` | Toggle REPL |
+| `<leader>du` | Toggle DAP UI |
+| `<leader>dw` | Inspect variable |
+| `<leader>de` | Evaluate expression |
+
+Mappings use the `DAP:` description prefix.
+
+#### Reported validation
+
+The following nine checks have been reported as passing:
+
+1. DAP modules load successfully.
+2. LLDB adapter is detected.
+3. DAP UI opens and closes.
+4. DAP keymaps are registered.
+5. Breakpoints work.
+6. Lua OSV debugging works.
+7. C debugging works.
+8. C++ debugging works.
+9. DAP UI closes after termination.
+
+These results establish that the current shared implementation and the three configured debugger workflows have passed the reported tests. They do not establish support for every language in the Stage 13 baseline.
+
+#### Remaining closeout work
+
+Before Stage 14 can be completed:
+
+- Define and implement the remaining approved language-specific debugger workflows.
+- Verify external debugger requirements and compatibility for each supported environment.
+- Test launch, attach, breakpoint, stepping, variable inspection, termination, and cleanup behavior where applicable.
+- Verify that DAP mappings do not conflict with existing mappings.
+- Update dependency documentation and the roadmap to match the actual supported debugger coverage.
+- Complete the stage's formal acceptance and regression checks.
+
+Do not mark Stage 14 complete solely because the shared DAP implementation and Lua, C, and C++ tests pass.
+
+### Stage 15 — CodeCompanion
+
+**Status:** Configuration implemented; formal acceptance pending.
+
+| Plugin or dependency | Intended role | Policy |
+|---|---|---|
+| codecompanion.nvim | AI-assisted chat and inline editing through a local OpenAI-compatible server | Selected; configuration work completed |
+| Local OpenAI-compatible server | Provide the configured model endpoint | External service; document separately |
+
+CodeCompanion provides an optional AI-assisted development workflow. It must remain independent of the core editing, LSP, completion, formatting, and debugging architecture.
+
+Its provider configuration, server requirements, keymaps, and runtime behavior must be documented and validated before the stage is marked complete.
+
+Do not treat configuration completion as proof of successful provider communication or full interactive acceptance.
+
+No additional plugin is automatically admitted by this stage. Each proposed workflow must be evaluated against existing native capabilities and plugins before installation.
 
 ### Stage 16 — Performance and Lazy Loading
 
@@ -710,8 +810,10 @@ The project-owned mappings use the existing UI namespace:
 
 This summary records the latest reported acceptance results. It is not a substitute for repository inspection.
 
-| Stage | Plugin | Admission | Implementation | Acceptance |
+| Stage | Plugin or integration | Admission | Implementation | Acceptance |
 |---:|---|---|---|---|
+| 14 | nvim-dap, nvim-dap-ui, nvim-nio, nvim-dap-virtual-text | Accepted | Implemented | Initial tests passed; broader coverage and closeout pending |
+| 15 | codecompanion.nvim | Accepted | Configuration implemented | Formal acceptance pending |
 | 17 | nvim-spider | Accepted | Implemented | Pending behavioral tests |
 | 18 | yanky.nvim | Accepted | Implemented | Pending behavioral tests |
 | 19 | git-conflict.nvim | Accepted | Implemented | Pending behavioral tests |
@@ -747,7 +849,6 @@ The following decisions must remain explicit rather than being inferred from ano
 | markdown-preview.nvim | Optional browser-preview extension | Adopt only after independent dependency, configuration, keymap, and workflow validation |
 | mini.hipatterns | Candidate | Confirm a concrete requirement and stage assignment before admission |
 | Additional Markdown or PDF workflow plugins | Future candidates | Evaluate when the relevant workflow requirements are defined |
-| nvim-dap | Deferred | Reopen only when the debugging stage is explicitly approved |
 | neotest | Not selected for the current roadmap | Reconsider only after a concrete testing workflow requirement is documented |
 
 `project.nvim` is no longer a deferred candidate. Its admission has been accepted for Stage 12, and its implementation and core project-navigation behavior have been tested. Its presence in the implementation does not make Stage 12 complete.
@@ -756,13 +857,15 @@ The following decisions must remain explicit rather than being inferred from ano
 
 `zen-mode.nvim` is no longer deferred. It has been accepted for Stage 26, although its behavioral acceptance tests remain outstanding.
 
+`nvim-dap` is no longer deferred. It has been accepted and implemented for Stage 14. Its initial Lua, C, and C++ validation has passed, while broader coverage and formal stage acceptance remain outstanding.
+
 A deferred candidate is not necessarily rejected for all circumstances. It is not admitted into the current implementation without further evaluation.
 
 ---
 
 ## Future Roadmap Stages
 
-The following stages retain the previous roadmap objectives while avoiding conflicts with the newly established plugin stages.
+The following stages retain the roadmap objectives while reflecting the current stage assignments.
 
 ### Stage 29 — Final Integration and Regression Testing
 
@@ -773,9 +876,10 @@ This stage consolidates the accepted plugin integrations and verifies their beha
 Requirements:
 
 - Complete all outstanding acceptance tests from Stages 17–28.
+- Complete applicable regression testing for Stages 14 and 15.
 - Verify shared dependencies and plugin load order.
 - Check global and buffer-local keymap collisions.
-- Verify Git, navigation, editing, and UI integrations together.
+- Verify Git, navigation, editing, debugging, AI-assisted development, and UI integrations together.
 - Run syntax, formatting, smoke, and regression checks.
 - Verify the supported Neovim versions.
 - Update architecture and plugin documentation.

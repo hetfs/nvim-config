@@ -13,7 +13,11 @@
 --   - Restore original editor options when Zen Mode closes.
 --
 -- Keymaps:
---   - <leader>z: Toggle Zen Mode.
+--   - <leader>zt: Toggle Zen Mode.
+--   - <leader>zq: Close Zen Mode.
+--
+-- Keymap ownership:
+--   - lua/config/keymaps.lua
 
 vim.pack.add({
   {
@@ -90,7 +94,7 @@ zen.setup({
     },
 
     wezterm = {
-      enabled = false,
+      enabled = true,
     },
 
     neovide = {
@@ -98,14 +102,3 @@ zen.setup({
     },
   },
 })
-
--- ============================================================
--- Keymaps
--- ============================================================
-
-vim.keymap.set("n", "<leader>z", function()
-  zen.toggle()
-end, {
-  desc = "Toggle Zen Mode",
-})
-

@@ -1,10 +1,10 @@
-﻿[CmdletBinding()]
+﻿
+[CmdletBinding()]
 param(
     [Parameter()]
     [ValidateNotNullOrEmpty()]
     [string]$WorkspacePath
 )
-
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 

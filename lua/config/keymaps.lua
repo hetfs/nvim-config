@@ -1819,21 +1819,23 @@ map("n", "<leader>b4", "<cmd>BufferLineGoToBuffer 4<CR>", {
 })
 
 -- ============================================================
--- UI
+-- Zen Mode
 -- ============================================================
 
--- Zen Mode.
-map("n", "<leader>uz", "<cmd>ZenMode<CR>", {
-  desc = "UI: Toggle Zen Mode",
+map("n", "<leader>zt", "<cmd>ZenMode<CR>", {
+  desc = "Zen: Toggle Zen Mode",
 })
 
-map("n", "<leader>uZ", function()
+map("n", "<leader>zq", function()
   require("zen-mode").close()
 end, {
-  desc = "UI: Exit Zen Mode",
+  desc = "Zen: Close Zen Mode",
 })
 
+-- ============================================================
 -- Noice message history.
+-- ============================================================
+
 map("n", "<leader>um", "<cmd>Noice<CR>", {
   desc = "UI: Message history",
 })
@@ -1945,57 +1947,107 @@ end, {
 -- Debugging (DAP)
 -- ============================================================
 
-map("n", "<leader>d", "<Nop>", {
-  desc = "+debug",
-})
+local dap = require("dap")
+local dapui = require("dapui")
 
-map("n", "<leader>db", function()
-  require("dap").toggle_breakpoint()
-end, {
-  desc = "Debug: Toggle breakpoint",
+-- ============================================================
+-- Breakpoints
+-- ============================================================
+
+map("n", "<leader>db", dap.toggle_breakpoint, {
+  desc = "DAP: Toggle breakpoint",
 })
 
 map("n", "<leader>dB", function()
-  require("dap").set_breakpoint(vim.fn.input("Breakpoint condition: "))
+  vim.ui.input({
+    prompt = "Breakpoint condition: ",
+  }, function(condition)
+    if not condition or condition == "" then
+      return
+    end
+
+    dap.set_breakpoint(condition)
+  end)
 end, {
-  desc = "Debug: Set conditional breakpoint",
+  desc = "DAP: Set conditional breakpoint",
 })
 
-map("n", "<leader>dc", function()
-  require("dap").continue()
-end, {
-  desc = "Debug: Continue",
+map("n", "<leader>dX", dap.clear_breakpoints, {
+  desc = "DAP: Clear all breakpoints",
 })
 
-map("n", "<leader>di", function()
-  require("dap").step_into()
-end, {
-  desc = "Debug: Step into",
+-- ============================================================
+-- Execution Control
+-- ============================================================
+
+map("n", "<leader>dc", dap.continue, {
+  desc = "DAP: Run / continue",
 })
 
-map("n", "<leader>do", function()
-  require("dap").step_over()
-end, {
-  desc = "Debug: Step over",
+map("n", "<leader>dC", dap.run_to_cursor, {
+  desc = "DAP: Run to cursor",
 })
 
-map("n", "<leader>du", function()
-  require("dap").step_out()
-end, {
-  desc = "Debug: Step out",
+map("n", "<leader>dg", dap.goto_, {
+  desc = "DAP: Go to line",
 })
 
-map("n", "<leader>dr", function()
-  require("dap").run_last()
-end, {
-  desc = "Debug: Run last configuration",
+map("n", "<leader>di", dap.step_into, {
+  desc = "DAP: Step into",
 })
 
-map("n", "<leader>ds", function()
-  require("dap").terminate()
+map("n", "<leader>do", dap.step_out, {
+  desc = "DAP: Step out",
+})
+
+map("n", "<leader>dO", dap.step_over, {
+  desc = "DAP: Step over",
+})
+
+map("n", "<leader>dP", dap.pause, {
+  desc = "DAP: Pause execution",
+})
+
+-- ============================================================
+-- Session Management
+-- ============================================================
+
+map("n", "<leader>dl", dap.run_last, {
+  desc = "DAP: Run last configuration",
+})
+
+map("n", "<leader>ds", dap.disconnect, {
+  desc = "DAP: Disconnect",
+})
+
+map("n", "<leader>dt", dap.terminate, {
+  desc = "DAP: Terminate debugging",
+})
+
+-- ============================================================
+-- DAP REPL
+-- ============================================================
+
+map("n", "<leader>dr", dap.repl.toggle, {
+  desc = "DAP: Toggle REPL",
+})
+
+-- ============================================================
+-- DAP UI
+-- ============================================================
+
+map("n", "<leader>du", dapui.toggle, {
+  desc = "DAP: Toggle UI",
+})
+
+map("n", "<leader>dw", function()
+  dap.ui.widgets.hover()
 end, {
-  desc = "Debug: Terminate session",
+  desc = "DAP: Inspect variable",
+})
+
+map("n", "<leader>de", dapui.eval, {
+  desc = "DAP: Evaluate expression",
 })
 
 return M
-

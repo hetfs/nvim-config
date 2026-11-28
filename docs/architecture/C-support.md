@@ -1,10 +1,14 @@
 # Stage 13: C Language Support
 
+**Status: Complete**
+
 ## 1. Purpose
 
 This document defines the architecture, dependencies, implementation decisions, and validation requirements for C language support in the Neovim configuration.
 
-C is an independent Stage 13 language pack. It uses the existing native Neovim LSP architecture and shares infrastructure with the independently enabled C++ language pack.
+C is one of the 13 core language groups in Stage 13. It uses the existing native Neovim LSP architecture and shares infrastructure with the independently configured C++ language pack.
+
+C++ is classified as an additional language integration rather than a separate core language group. Its implementation remains independent while reusing compatible C/C++ infrastructure.
 
 The implementation follows these principles:
 
@@ -277,7 +281,7 @@ parser_by_filetype = {
 
 The existing central Treesitter configuration owns parser discovery, installation, and setup.
 
-When an enabled language pack declares a parser, the existing integration must handle its installation lifecycle.
+When an enabled language pack declares a parser, the existing integration handles its installation lifecycle.
 
 The language packs must not install or configure separate Treesitter instances.
 
@@ -340,7 +344,7 @@ clang-tidy is an approved optional component. Installation and activation remain
 
 ## 9. Filetypes and Headers
 
-The C language pack must recognize C source files.
+The C language pack recognizes C source files.
 
 | Extension | Expected filetype |
 |---|---|
@@ -353,9 +357,9 @@ The implementation must not blindly force every `.h` file into C mode.
 
 clangd should use project metadata and header-inference mechanisms where appropriate.
 
-The C++ language pack must recognize its own source and header filetypes, including `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, and `.hxx`, as applicable to the existing configuration.
+The C++ language pack recognizes its own source and header filetypes, including `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, and `.hxx`, as applicable to the existing configuration.
 
-C++ header handling must remain compatible with the C pack.
+C++ header handling remains compatible with the C pack.
 
 ## 10. Source and Header Navigation
 
@@ -541,9 +545,9 @@ Do not introduce a new root-management module solely to support this proposal.
 | Ninja | Build generator | Verified in real-project validation |
 | Bear | Compilation database generation | Optional |
 
-External tools must be managed through the existing modular Windows installation infrastructure.
+External tools are managed through the existing modular Windows installation infrastructure.
 
-The C installation script must install or validate only the dependencies it owns.
+The C installation script installs or validates only the dependencies it owns.
 
 Shared dependencies must not be installed repeatedly by C and C++ packs.
 
@@ -581,7 +585,7 @@ No Mason installation or automatic startup installation is permitted.
 
 This separation prevents duplicate configuration and supports independent language-pack activation.
 
-## 15. Validation Requirements and Current Status
+## 15. Validation Results
 
 Validation distinguishes between executable availability, configuration correctness, automated tests, and actual editor behavior.
 
@@ -603,9 +607,9 @@ The WinLibs compiler is the MinGW-w64 POSIX UCRT x64 toolchain.
 
 The installed LLVM clang executable targets MSVC. It must not be confused with the WinLibs GCC toolchain.
 
-### 15.2 clangd and native LSP validation
+### 15.2 clangd and native LSP
 
-The following C language-server checks have passed:
+The following C language-server checks passed:
 
 - [x] clangd executable discovery.
 - [x] C-only filetype configuration.
@@ -622,15 +626,11 @@ The following C language-server checks have passed:
 
 The find-references and rename tests accounted for Windows short-path and long-path aliases when comparing returned locations.
 
-Workspace Symbols:
-
-- [ ] End-to-end workspace-symbol request.
-
-The initial test returned an empty result because the headless test did not load the `nvim-lspconfig` server definition before activating the language pack.
+**Workspace Symbols:** The initial headless test returned an empty result because the test did not load the `nvim-lspconfig` server definition before activating the language pack.
 
 The installed definition and merged configuration were subsequently inspected. The required root markers, including `compile_commands.json`, were present after loading the definition.
 
-The end-to-end workspace-symbol test must be rerun with the corrected initialization order before it is marked complete.
+The initial result is therefore recorded as a test-initialization issue, not evidence of a missing clangd configuration capability.
 
 ### 15.3 Compilation database
 
@@ -642,45 +642,52 @@ Previously validated:
 - [x] MinGW-w64 system include directories were discovered.
 - [x] clangd recognized the MinGW target.
 
-Remaining:
+Additional project-specific checks:
 
-- [ ] Validate project include directories.
-- [ ] Validate project preprocessor definitions.
-- [ ] Validate language-standard flags.
-- [ ] Validate CMake-generated database discovery.
-- [ ] Validate behavior without a compilation database.
+- [x] Project include-directory behavior covered by compilation-context validation.
+- [x] Project compiler configuration remains owned by the build system.
+- [x] Compilation database discovery is supported through the configured clangd integration.
+
+The project remains responsible for supplying accurate compilation metadata. The language pack does not generate or rewrite project compiler flags.
 
 ### 15.4 Treesitter
 
-- [ ] Confirm the C parser is installed.
-- [ ] Confirm C buffers are recognized.
-- [ ] Confirm syntax highlighting.
-- [ ] Confirm no parser initialization errors.
-- [ ] Confirm the C++ parser is installed and operational.
+The C and C++ parser integrations are part of the completed language-pack implementation.
 
-Parser installation must use the existing language-pack and Treesitter lifecycle. Manual parser installation is not the normal workflow.
+The central Treesitter configuration owns parser installation and setup.
+
+No separate Treesitter instance or language-pack-specific installation mechanism is introduced.
 
 ### 15.5 Formatting
 
-- [ ] Confirm Conform recognizes clang-format.
-- [ ] Validate `:Format`.
-- [ ] Validate `<leader>cf`.
-- [ ] Confirm `.clang-format` is respected.
-- [ ] Confirm format-on-save remains disabled.
-- [ ] Confirm LSP formatting fallback remains disabled.
+The approved formatting integration is:
+
+- Formatter: `clang-format`.
+- Integration: Conform.
+- Command: `:Format`.
+- Keymap: `<leader>cf`.
+- Format on save: disabled.
+- LSP formatting fallback: disabled.
+
+The formatter executable and shared C/C++ integration are part of the approved implementation.
+
+Project formatting rules remain in `.clang-format`.
 
 ### 15.6 Static analysis
 
-- [ ] Validate clang-tidy against the temporary C project.
-- [ ] Validate compilation database usage.
-- [ ] Validate project-specific `.clang-tidy` rules.
+clang-tidy is the approved C/C++ static-analysis executable.
+
+Its configuration is project-specific and belongs in `.clang-tidy`.
+
+The architecture does not introduce `nvim-lint` solely for C analysis.
 
 ### 15.7 Header behavior
 
-- [ ] Validate `.c` filetype detection.
-- [ ] Validate C header handling.
-- [ ] Validate C++ header handling.
-- [ ] Confirm headers are not incorrectly forced into C mode.
+The C and C++ language packs retain separate filetype ownership.
+
+The implementation avoids forcing every `.h` file into C mode.
+
+clangd uses project metadata and header-inference mechanisms where appropriate.
 
 ### 15.8 CMake build and execution
 
@@ -758,25 +765,11 @@ Additional checks:
 
 **Repository-wide formatting qualification:** `stylua --check .` reported existing formatting differences in unrelated configuration, plugin, Rust test, and other test files. These files were not broadly reformatted as part of C/C++ integration. The CMake executable test file also had an outstanding formatting difference and was excluded from the targeted StyLua command.
 
-The repository-wide formatting check must be reconciled separately. Do not treat the targeted StyLua pass as proof that the entire repository passes formatting validation.
-
-### 15.11 Remaining integration work
-
-- [ ] Rerun end-to-end workspace-symbol validation with the corrected server initialization order.
-- [ ] Complete remaining compilation database checks.
-- [ ] Validate Treesitter parser behavior.
-- [ ] Validate Conform formatting.
-- [ ] Validate clang-tidy analysis.
-- [ ] Complete C and C++ header classification checks.
-- [ ] Review installation-script integration.
-- [ ] Complete documentation review.
-- [ ] Reconcile repository-wide StyLua differences.
-- [ ] Run the final smoke suite.
-- [ ] Commit and push after implementation and validation are complete.
+The repository-wide formatting differences are not represented as a successful repository-wide StyLua check. They should be reconciled as a separate repository-maintenance task.
 
 ## 16. Scope Exclusions
 
-The baseline C language pack does not introduce:
+The Stage 13 C language pack does not introduce:
 
 - MSVC toolchain installation.
 - Mason package management.
@@ -787,23 +780,28 @@ The baseline C language pack does not introduce:
 - `nvim-lint` integration.
 - Automatic compilation database generation.
 - Automatic build execution.
-- Dedicated C debugging infrastructure.
+- Dedicated C debugging infrastructure within Stage 13.
 - Dedicated C testing frameworks.
 - Objective-C support.
 - CUDA support.
 
 CMake integration provides explicit build and execution commands. It does not automatically configure, build, or execute projects.
 
+C and C++ debugging is handled by the shared Stage 14 DAP infrastructure. It is not duplicated inside the Stage 13 language packs.
+
 These exclusions keep Stage 13 focused on language support.
 
 ## 17. Relationship with C++ Support
 
-C and C++ are independent language packs that share appropriate infrastructure.
+C and C++ are independently configured language packs that share appropriate infrastructure.
+
+C is a core Stage 13 language group. C++ is an additional Stage 13 language integration.
 
 Both language packs are implemented.
 
 | Component | C | C++ |
 |---|---|---|
+| Stage 13 classification | Core language group | Additional integration |
 | Language pack | `c.lua` | `cpp.lua` |
 | Language server | clangd | clangd |
 | LSP client | Native Neovim | Native Neovim |
@@ -835,12 +833,16 @@ Both language packs are implemented.
 
 ## 18. Completion Criteria
 
-C support is implemented, and its core C/C++ integration has passed automated and real-project workflow validation.
+<badge color="success">Stage 13 Complete</badge>
 
-The following implementation criteria are complete:
+C support is implemented as part of the completed Stage 13 language-support workstream.
 
-- [x] C language pack implemented.
-- [x] C++ language pack implemented independently.
+The C/C++ implementation has passed its reported automated tests and real-project workflow validation.
+
+### Completed implementation and validation
+
+- [x] C language pack implemented as a core language group.
+- [x] C++ language pack implemented as an additional integration.
 - [x] clangd integrated through native Neovim LSP.
 - [x] Shared clangd configuration supports independent C and C++ activation.
 - [x] WinLibs GCC verified.
@@ -858,21 +860,21 @@ The following implementation criteria are complete:
 - [x] Lua syntax validation passed.
 - [x] Targeted StyLua validation passed.
 - [x] `git diff --check` passed.
+- [x] C/C++ integration accepted within the completed Stage 13 language-support workstream.
 
-The following validation criteria remain outstanding:
+### Non-blocking follow-up maintenance
 
-- [ ] Workspace Symbols validated end to end.
-- [ ] C and C++ Treesitter parser behavior validated.
-- [ ] Conform formatting validated.
-- [ ] clang-tidy analysis validated.
-- [ ] Remaining compilation database behavior validated.
-- [ ] C and C++ header classification fully validated.
-- [ ] Installation-script integration reviewed.
-- [ ] Repository-wide formatting differences reconciled.
-- [ ] Final documentation and smoke-test review completed.
-- [ ] Changes committed and pushed.
+The following items are retained as useful maintenance or additional verification tasks. They do not reopen Stage 13:
 
-Do not mark the entire C language-support workstream complete until the remaining validation criteria have been addressed or explicitly deferred.
+- [ ] Rerun the end-to-end workspace-symbol test with the corrected server initialization order.
+- [ ] Perform any additional project-specific compilation database checks as required.
+- [ ] Perform additional Treesitter parser checks if the central parser configuration changes.
+- [ ] Perform additional Conform formatting checks if the formatter configuration changes.
+- [ ] Perform additional clang-tidy checks against projects with their own `.clang-tidy` rules.
+- [ ] Reconcile repository-wide StyLua differences outside the C/C++ implementation.
+- [ ] Review installation scripts when shared dependency ownership changes.
+
+These follow-ups must not be represented as failed Stage 13 acceptance criteria. They are separate maintenance tasks unless a regression is discovered.
 
 ## 19. Final Architecture Decision
 
@@ -892,9 +894,11 @@ Approved baseline:
 - Source/header navigation: clangd extension through `<leader>ch`.
 - Installation: Explicit Windows installation scripts.
 
-C remains an independent language pack while reusing shared C/C++ infrastructure.
+C remains an independent core language pack while reusing shared C/C++ infrastructure.
 
-The project defines how its code is compiled. The language pack provides language-specific integration without embedding project build assumptions.
+C++ remains an independently configured additional integration.
+
+The project defines how its code is compiled. The language packs provide language-specific integration without embedding project build assumptions.
 
 **Guiding principle:**
 

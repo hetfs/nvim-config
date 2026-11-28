@@ -2,48 +2,57 @@
 
 <#
 .SYNOPSIS
-    Checks and installs Markdown tooling dependencies.
+    Checks and automatically installs Markdown tooling dependencies.
 
 .DESCRIPTION
-    Checks for markdownlint-cli2 and markdown-toc.
+    Checks for:
+      - markdownlint-cli2
+      - markdown-toc
 
-    When -InstallMissing is supplied, installs missing dependencies
-    globally through npm and verifies the installations.
+    Automatically installs missing dependencies globally through npm.
 
-    The script does not modify persistent PATH settings.
-
-.EXAMPLE
-    # Check dependencies only.
-    ./scripts/core/windows/markdown-deps.ps1
+    Updates PATH only for the current PowerShell process.
+    Does not modify persistent Windows environment variables.
 
 .EXAMPLE
-    # Install missing dependencies and verify them.
-    ./scripts/core/windows/markdown-deps.ps1 -InstallMissing
+    ./scripts/windows/markdown-deps.ps1
 #>
-
-[CmdletBinding()]
-param(
-    [switch]$InstallMissing
-)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $false
 
-$tools = @(
+# ============================================================
+# Configuration
+# ============================================================
+
+$Tools = @(
     @{
-        Name    = "markdownlint-cli2"
-        Command = "markdownlint-cli2"
-        Package = "markdownlint-cli2"
-        Purpose = "Markdown linting"
+        Name        = "markdownlint-cli2"
+        Package     = "markdownlint-cli2"
+        Description = "Markdown linting"
     }
     @{
-        Name    = "markdown-toc"
-        Command = "markdown-toc"
-        Package = "@frat/markdown-toc"
-        Purpose = "Table of contents generation"
+        Name        = "markdown-toc"
+        Package     = "@frat/markdown-toc"
+        Description = "Table of contents generation"
     }
 )
+
+# ============================================================
+# Helpers
+# ============================================================
+
+function Write-Section {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Title
+    )
+
+    Write-Host ""
+    Write-Host $Title
+    Write-Host ("=" * $Title.Length)
+}
 
 function Get-ToolCommand {
     param(
@@ -51,192 +60,207 @@ function Get-ToolCommand {
         [string]$Name
     )
 
-    Get-Command `
-        -Name $Name `
-        -CommandType Application `
-        -ErrorAction SilentlyContinue |
+    return Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
 }
 
 function Test-MarkdownTool {
     param(
         [Parameter(Mandatory)]
-        [hashtable]$Tool
+        [string]$Name
     )
 
-    $command = Get-ToolCommand -Name $Tool.Command
+    $command = Get-ToolCommand -Name $Name
 
-    if ($null -eq $command) {
-        return [PSCustomObject]@{
-            Available = $false
-            Version   = $null
-            Message   = "Executable not found."
-        }
+    if (-not $command) {
+        return $false
     }
 
     try {
-        $output = @(& $command.Source --version 2>&1)
-        $exitCode = $LASTEXITCODE
-
-        if ($exitCode -ne 0) {
-            throw "Version check failed with exit code $exitCode."
-        }
-
-        $version = $output |
-            ForEach-Object { "$_".Trim() } |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
-            Select-Object -First 1
-
-        if ([string]::IsNullOrWhiteSpace($version)) {
-            throw "No version information returned."
-        }
-
-        return [PSCustomObject]@{
-            Available = $true
-            Version   = $version
-            Message   = "Available"
-        }
+        & $command.Source --version *> $null
+        return ($LASTEXITCODE -eq 0)
     }
     catch {
-        return [PSCustomObject]@{
-            Available = $false
-            Version   = $null
-            Message   = $_.Exception.Message
+        return $false
+    }
+}
+
+function Get-NpmGlobalPrefix {
+    $output = @(& npm.cmd config get prefix --global 2>$null)
+
+    if ($LASTEXITCODE -ne 0 -or $output.Count -eq 0) {
+        throw "Unable to determine npm global installation prefix."
+    }
+
+    $prefix = ($output -join "").Trim()
+
+    if ([string]::IsNullOrWhiteSpace($prefix)) {
+        throw "npm returned an empty global installation prefix."
+    }
+
+    return $prefix
+}
+
+function Add-NpmGlobalPrefixToPath {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Prefix
+    )
+
+    $currentEntries = @(
+        $env:PATH -split [regex]::Escape([IO.Path]::PathSeparator)
+    )
+
+    $normalizedEntries = foreach ($entry in $currentEntries) {
+        if ([string]::IsNullOrWhiteSpace($entry)) {
+            continue
         }
+
+        try {
+            [IO.Path]::GetFullPath($entry)
+        }
+        catch {
+            $entry
+        }
+    }
+
+    $normalizedPrefix = [IO.Path]::GetFullPath($Prefix)
+
+    $alreadyPresent = $normalizedEntries |
+        Where-Object {
+            $_.TrimEnd("\") -ieq $normalizedPrefix.TrimEnd("\")
+        }
+
+    if (-not $alreadyPresent) {
+        $env:PATH = "$normalizedPrefix$([IO.Path]::PathSeparator)$env:PATH"
     }
 }
 
 function Install-MarkdownTool {
     param(
         [Parameter(Mandatory)]
-        [hashtable]$Tool,
-
-        [Parameter(Mandatory)]
-        [string]$NpmPath
+        [string]$Package
     )
 
-    Write-Host "Installing $($Tool.Package)..." -ForegroundColor Cyan
+    Write-Host "Installing $Package ..." -ForegroundColor Cyan
 
-    & $NpmPath install --global $Tool.Package
+    & npm.cmd install --global $Package
 
     if ($LASTEXITCODE -ne 0) {
-        throw "npm failed to install $($Tool.Package). Exit code: $LASTEXITCODE"
+        throw "npm installation failed for package: $Package"
     }
 }
 
-Write-Host ""
-Write-Host "Markdown dependencies" -ForegroundColor Cyan
-Write-Host "=====================" -ForegroundColor Cyan
+# ============================================================
+# Main
+# ============================================================
 
-# Resolve npm only when installation is requested.
-$npm = $null
+Write-Section "Markdown dependencies"
 
-if ($InstallMissing) {
-    $npm = Get-ToolCommand -Name "npm"
-
-    if ($null -eq $npm) {
-        Write-Host "[FAIL] npm is required to install missing dependencies." `
-            -ForegroundColor Red
-        Write-Host "Install Node.js and npm, then run this script again."
-        exit 1
-    }
+# Windows requirement.
+if (-not $IsWindows) {
+    Write-Host "This script is intended for Windows." -ForegroundColor Red
+    exit 1
 }
 
-$results = foreach ($tool in $tools) {
-    $check = Test-MarkdownTool -Tool $tool
+# Resolve npm.
+$npm = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue
 
-    if ($check.Available) {
+if (-not $npm) {
+    Write-Host "[ERROR] npm.cmd was not found." -ForegroundColor Red
+    Write-Host "Install Node.js and npm before running this script."
+    exit 1
+}
+
+# Resolve global npm prefix once.
+$npmPrefix = $null
+
+$results = foreach ($tool in $Tools) {
+    $name = $tool.Name
+    $package = $tool.Package
+    $description = $tool.Description
+
+    if (Test-MarkdownTool -Name $name) {
         [PSCustomObject]@{
-            Name    = $tool.Name
-            Status  = "PASS"
-            Details = "$($check.Version) - $($tool.Purpose)"
-        }
-
-        continue
-    }
-
-    if (-not $InstallMissing) {
-        [PSCustomObject]@{
-            Name    = $tool.Name
-            Status  = "MISSING"
-            Details = "$($check.Message) $($tool.Purpose)"
+            Name   = $name
+            Status = "AVAILABLE"
+            Detail = $description
         }
 
         continue
     }
 
     try {
-        Install-MarkdownTool -Tool $tool -NpmPath $npm.Source
-
-        # Refresh the current process PATH using npm's global prefix.
-        $prefixOutput = @(& $npm.Source prefix --global 2>&1)
-
-        if ($LASTEXITCODE -ne 0) {
-            throw "Unable to resolve npm's global installation prefix."
+        if (-not $npmPrefix) {
+            $npmPrefix = Get-NpmGlobalPrefix
+            Add-NpmGlobalPrefixToPath -Prefix $npmPrefix
         }
 
-        $npmPrefix = ($prefixOutput | Select-Object -Last 1).ToString().Trim()
+        Install-MarkdownTool -Package $package
 
-        if (-not [string]::IsNullOrWhiteSpace($npmPrefix)) {
-            $pathEntries = $env:PATH -split [regex]::Escape([IO.Path]::PathSeparator)
+        # Ensure the npm global executable directory is available.
+        Add-NpmGlobalPrefixToPath -Prefix $npmPrefix
 
-            if ($npmPrefix -notin $pathEntries) {
-                $env:PATH = "$npmPrefix$([IO.Path]::PathSeparator)$env:PATH"
-            }
-        }
-
-        $verification = Test-MarkdownTool -Tool $tool
-
-        if (-not $verification.Available) {
-            throw "Installation completed, but verification failed: $($verification.Message)"
+        if (-not (Test-MarkdownTool -Name $name)) {
+            throw "Installation completed, but '$name' could not be verified."
         }
 
         [PSCustomObject]@{
-            Name    = $tool.Name
-            Status  = "INSTALLED"
-            Details = "$($verification.Version) - $($tool.Purpose)"
+            Name   = $name
+            Status = "INSTALLED"
+            Detail = $description
         }
     }
     catch {
         [PSCustomObject]@{
-            Name    = $tool.Name
-            Status  = "FAIL"
-            Details = $_.Exception.Message
+            Name   = $name
+            Status = "FAILED"
+            Detail = $_.Exception.Message
         }
     }
 }
 
-Write-Host ""
-Write-Host "Results" -ForegroundColor Cyan
-Write-Host "-------" -ForegroundColor Cyan
+# ============================================================
+# Results
+# ============================================================
+
+Write-Section "Results"
 
 foreach ($result in $results) {
     $color = switch ($result.Status) {
-        "PASS"      { "Green" }
-        "INSTALLED" { "Green" }
-        "MISSING"   { "Yellow" }
-        default     { "Red" }
+        "AVAILABLE" { "Green" }
+        "INSTALLED" { "Cyan" }
+        "FAILED"    { "Red" }
     }
 
-    Write-Host "[$($result.Status)] $($result.Name): $($result.Details)" `
+    Write-Host "[$($result.Status)] $($result.Name): $($result.Detail)" `
         -ForegroundColor $color
 }
 
-$failed = @($results | Where-Object Status -eq "FAIL").Count
-$missing = @($results | Where-Object Status -eq "MISSING").Count
+# ============================================================
+# Summary
+# ============================================================
 
-Write-Host ""
-Write-Host "Summary" -ForegroundColor Cyan
-Write-Host "-------" -ForegroundColor Cyan
-Write-Host "Checked: $($results.Count)"
-Write-Host "Missing: $missing"
-Write-Host "Failed:  $failed"
+$available = @($results | Where-Object Status -eq "AVAILABLE").Count
+$installed = @($results | Where-Object Status -eq "INSTALLED").Count
+$failed = @($results | Where-Object Status -eq "FAILED").Count
 
-if ($failed -gt 0 -or $missing -gt 0) {
+Write-Section "Summary"
+
+Write-Host "Checked:   $($results.Count)"
+Write-Host "Available: $available"
+Write-Host "Installed: $installed"
+Write-Host "Failed:    $failed"
+
+if ($failed -gt 0) {
+    Write-Host ""
+    Write-Host "Some Markdown dependencies could not be installed or verified." `
+        -ForegroundColor Red
+
     exit 1
 }
 
 Write-Host ""
-Write-Host "All Markdown dependencies are available." -ForegroundColor Green
+Write-Host "All Markdown dependencies are ready." -ForegroundColor Green
 exit 0
 
