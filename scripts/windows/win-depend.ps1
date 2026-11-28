@@ -1,4 +1,3 @@
-
 # Provision all Windows dependencies for the Neovim configuration.
 #
 # Usage:
