@@ -1,14 +1,18 @@
+
 # Provision and configure the Neovim Python provider.
 #
-# This file is intended to be dot-sourced by win-depend.ps1.
-# Dot-sourcing defines functions only. It does not install anything.
+# This file is intended to be dot-sourced by bootstrap.ps1.
+# Dot-sourcing defines functions only. It does not install Python.
+#
+# Python interpreter installation and shared-state initialization are
+# handled by 00-core.ps1.
 #
 # Explicit entry point:
 #   Initialize-WinDependPython
 #
 # Requirements:
-#   - Shared infrastructure from win-core.ps1
-#   - Python 3.14 or newer
+#   - Shared infrastructure from 00-core.ps1
+#   - Python 3.14 or newer, installed and registered by the core
 #   - Python package: pynvim
 
 Set-StrictMode -Version Latest
@@ -46,12 +50,36 @@ function Set-WinDependPythonStateProperty {
         Add-Member -InputObject $state `
             -MemberType NoteProperty `
             -Name $Name `
-            -Value $Value `
-            -Force
+            -Value $Value
     }
     else {
         $property.Value = $Value
     }
+}
+
+function Get-WinDependPythonStateProperty {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $Name,
+
+        [AllowNull()]
+        [object] $DefaultValue = $null
+    )
+
+    $state = Get-WinDependState
+
+    if ($null -eq $state) {
+        return $DefaultValue
+    }
+
+    $property = $state.PSObject.Properties[$Name]
+
+    if ($null -eq $property) {
+        return $DefaultValue
+    }
+
+    return $property.Value
 }
 
 function Clear-WinDependPythonFailures {
@@ -60,11 +88,18 @@ function Clear-WinDependPythonFailures {
 
     $state = Get-WinDependState
 
-    if ($null -eq $state -or $null -eq $state.Failures) {
+    if ($null -eq $state) {
         return
     }
 
-$pattern = '^(Python interpreter|Python provider|Python dependency verification|Configure Neovim Python provider):'
+    $failuresProperty = $state.PSObject.Properties["Failures"]
+
+    if ($null -eq $failuresProperty -or $null -eq $failuresProperty.Value) {
+        return
+    }
+
+    $pattern = '^(Python provider|Python dependency verification|Configure Neovim Python provider):'
+
     $remainingFailures = @(
         $state.Failures |
             Where-Object { $_ -notmatch $pattern }
@@ -89,33 +124,19 @@ function Update-WinDependPythonFailureState {
         return
     }
 
+    $failuresProperty = $state.PSObject.Properties["Failures"]
+
+    if ($null -eq $failuresProperty -or $null -eq $failuresProperty.Value) {
+        $state.Failed = $false
+        return
+    }
+
     $state.Failed = ($state.Failures.Count -gt 0)
 }
 
 # ---------------------------------------------------------------------------
-# Python discovery
+# Python process execution
 # ---------------------------------------------------------------------------
-
-function Get-WinDependPythonCommand {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [string[]] $Names
-    )
-
-    foreach ($name in $Names) {
-        $command = Get-Command -Name $name `
-            -CommandType Application `
-            -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-
-        if ($null -ne $command) {
-            return $command.Source
-        }
-    }
-
-    return $null
-}
 
 function Invoke-WinDependPythonProcess {
     [CmdletBinding()]
@@ -140,138 +161,67 @@ function Invoke-WinDependPythonProcess {
     )
 
     $exitCode = $LASTEXITCODE
+    $outputText = ($output | Out-String).Trim()
 
     if ($exitCode -ne 0) {
-        $details = ($output | Out-String).Trim()
-
-        throw "Python command failed with exit code $exitCode. $details"
+        throw "Python command failed with exit code ${exitCode}. $outputText"
     }
 
-    return ($output | Out-String).Trim()
-}
-
-function Get-WinDependPythonInterpreter {
-    [CmdletBinding()]
-    param()
-
-    $candidates = [System.Collections.Generic.List[object]]::new()
-
-    # Prefer the Python 3.14 launcher.
-    $launcher = Get-WinDependPythonCommand -Names @(
-        "py.exe",
-        "py"
-    )
-
-    if ($launcher) {
-        $candidates.Add(@{
-            Executable  = $launcher
-            PrefixArgs  = @("-3.14")
-            Description = "Python launcher -3.14"
-        })
-
-        # Fallback to the latest Python 3 installation.
-        # The minimum version check below still applies.
-        $candidates.Add(@{
-            Executable  = $launcher
-            PrefixArgs  = @("-3")
-            Description = "Python launcher -3"
-        })
-    }
-
-    # Check directly discoverable Python executables.
-    $python = Get-WinDependPythonCommand -Names @(
-        "python.exe",
-        "python"
-    )
-
-    if ($python) {
-        $candidates.Add(@{
-            Executable  = $python
-            PrefixArgs  = @()
-            Description = "Python executable"
-        })
-    }
-
-    foreach ($candidate in $candidates) {
-        try {
-            $output = Invoke-WinDependPythonProcess `
-                -Executable $candidate.Executable `
-                -PrefixArguments $candidate.PrefixArgs `
-                -Arguments @(
-                    "-c",
-                    "import sys; print('.'.join(map(str, sys.version_info[:3])))"
-                )
-
-            $version = [version]$output.Trim()
-
-            if ($version -lt $script:WinDependPythonMinimumVersion) {
-                continue
-            }
-
-            return @{
-                Executable  = $candidate.Executable
-                PrefixArgs  = $candidate.PrefixArgs
-                Version     = $version
-                Description = $candidate.Description
-            }
-        }
-        catch {
-            continue
-        }
-    }
-
-    return $null
+    return $outputText
 }
 
 # ---------------------------------------------------------------------------
-# Python initialization
+# Python interpreter validation
 # ---------------------------------------------------------------------------
 
-function Initialize-WinDependPythonInterpreter {
+function Get-WinDependPythonRuntime {
     [CmdletBinding()]
     param()
 
-    Write-Status -Level INFO -Message "Checking Python..."
+    $pythonPath = Get-WinDependPythonStateProperty -Name "PythonPath"
 
-    $interpreter = Get-WinDependPythonInterpreter
-
-    if ($null -eq $interpreter) {
-        Write-Status -Level INFO -Message "Installing Python 3.14 through WinGet..."
-
-        if (-not $script:WinDependPackages.Python) {
-            throw "The Python WinGet package ID is not configured in win-core.ps1."
-        }
-
-        Invoke-WingetInstall -PackageId $script:WinDependPackages.Python
-
-        Refresh-ProcessPath
-
-        $interpreter = Get-WinDependPythonInterpreter
+    if ([string]::IsNullOrWhiteSpace([string]$pythonPath)) {
+        throw "PythonPath is missing from shared state. Initialize Python in 00-core.ps1 before running the Python provider module."
     }
 
-    if ($null -eq $interpreter) {
-        throw "Python 3.14 or newer was not found after installation."
+    if (-not (Test-Path -LiteralPath $pythonPath -PathType Leaf)) {
+        throw "The Python executable recorded in shared state does not exist: $pythonPath"
     }
 
-    Set-WinDependPythonStateProperty `
-        -Name "PythonPath" `
-        -Value $interpreter.Executable
+    $prefixArgs = @(
+        Get-WinDependPythonStateProperty `
+            -Name "PythonPrefixArgs" `
+            -DefaultValue @()
+    )
 
-    Set-WinDependPythonStateProperty `
-        -Name "PythonPrefixArgs" `
-        -Value $interpreter.PrefixArgs
+    $versionOutput = Invoke-WinDependPythonProcess `
+        -Executable $pythonPath `
+        -PrefixArguments $prefixArgs `
+        -Arguments @(
+            "-c",
+            "import sys; print('.'.join(map(str, sys.version_info[:3])))"
+        )
+
+    try {
+        $version = [version]$versionOutput.Trim()
+    }
+    catch {
+        throw "Python returned an invalid version string: $versionOutput"
+    }
+
+    if ($version -lt $script:WinDependPythonMinimumVersion) {
+        throw "Python $version does not meet the minimum requirement of $script:WinDependPythonMinimumVersion."
+    }
 
     Set-WinDependPythonStateProperty `
         -Name "PythonVersion" `
-        -Value $interpreter.Version.ToString()
+        -Value $version.ToString()
 
-    Write-Status -Level OK -Message (
-        "Python $($interpreter.Version) verified: $($interpreter.Executable)"
-    )
-
-    Write-Status -Level INFO -Message (
-        "Interpreter selection: $($interpreter.Description)"
-    )
+    return @{
+        Executable = $pythonPath
+        PrefixArgs = $prefixArgs
+        Version    = $version
+    }
 }
 
 # ---------------------------------------------------------------------------
@@ -282,14 +232,10 @@ function Initialize-WinDependPythonProvider {
     [CmdletBinding()]
     param()
 
-    $state = Get-WinDependState
+    $runtime = Get-WinDependPythonRuntime
 
-    if ($null -eq $state -or [string]::IsNullOrWhiteSpace($state.PythonPath)) {
-        throw "A verified Python interpreter is required before installing pynvim."
-    }
-
-    $pythonPath = $state.PythonPath
-    $prefixArgs = @($state.PythonPrefixArgs)
+    $pythonPath = $runtime.Executable
+    $prefixArgs = $runtime.PrefixArgs
 
     Write-Status -Level INFO -Message "Checking pip..."
 
@@ -299,7 +245,11 @@ function Initialize-WinDependPythonProvider {
         $pipOutput = Invoke-WinDependPythonProcess `
             -Executable $pythonPath `
             -PrefixArguments $prefixArgs `
-            -Arguments @("-m", "pip", "--version")
+            -Arguments @(
+                "-m",
+                "pip",
+                "--version"
+            )
     }
     catch {
         Write-Status -Level WARN -Message "pip is unavailable. Bootstrapping pip..."
@@ -307,13 +257,21 @@ function Initialize-WinDependPythonProvider {
         Invoke-WinDependPythonProcess `
             -Executable $pythonPath `
             -PrefixArguments $prefixArgs `
-            -Arguments @("-m", "ensurepip", "--upgrade") |
+            -Arguments @(
+                "-m",
+                "ensurepip",
+                "--upgrade"
+            ) |
             Out-Null
 
         $pipOutput = Invoke-WinDependPythonProcess `
             -Executable $pythonPath `
             -PrefixArguments $prefixArgs `
-            -Arguments @("-m", "pip", "--version")
+            -Arguments @(
+                "-m",
+                "pip",
+                "--version"
+            )
     }
 
     Set-WinDependPythonStateProperty `
@@ -367,30 +325,13 @@ function Test-WinDependPythonDependencies {
     [CmdletBinding()]
     param()
 
-    $state = Get-WinDependState
+    $runtime = Get-WinDependPythonRuntime
 
-    if ($null -eq $state -or [string]::IsNullOrWhiteSpace($state.PythonPath)) {
-        throw "Python interpreter state is missing."
-    }
-
-    $pythonPath = $state.PythonPath
-    $prefixArgs = @($state.PythonPrefixArgs)
+    $pythonPath = $runtime.Executable
+    $prefixArgs = $runtime.PrefixArgs
+    $version = $runtime.Version
 
     Write-Status -Level INFO -Message "Verifying Python version..."
-
-    $versionOutput = Invoke-WinDependPythonProcess `
-        -Executable $pythonPath `
-        -PrefixArguments $prefixArgs `
-        -Arguments @(
-            "-c",
-            "import sys; print('.'.join(map(str, sys.version_info[:3])))"
-        )
-
-    $version = [version]$versionOutput.Trim()
-
-    if ($version -lt $script:WinDependPythonMinimumVersion) {
-        throw "Python $version does not meet the minimum requirement of $script:WinDependPythonMinimumVersion."
-    }
 
     Write-Status -Level OK -Message "Python $version"
 
@@ -399,7 +340,15 @@ function Test-WinDependPythonDependencies {
     $pipOutput = Invoke-WinDependPythonProcess `
         -Executable $pythonPath `
         -PrefixArguments $prefixArgs `
-        -Arguments @("-m", "pip", "--version")
+        -Arguments @(
+            "-m",
+            "pip",
+            "--version"
+        )
+
+    Set-WinDependPythonStateProperty `
+        -Name "PipVersion" `
+        -Value $pipOutput
 
     Write-Status -Level OK -Message $pipOutput
 
@@ -445,13 +394,6 @@ function Initialize-WinDependPython {
     Write-Host ""
 
     Invoke-Step `
-        -Name "Python interpreter" `
-        -Action {
-            Initialize-WinDependPythonInterpreter
-        } |
-        Out-Null
-
-    Invoke-Step `
         -Name "Python provider" `
         -Action {
             Initialize-WinDependPythonProvider
@@ -469,4 +411,3 @@ function Initialize-WinDependPython {
 
     return (Get-WinDependState)
 }
-

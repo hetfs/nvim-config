@@ -1,6 +1,6 @@
 # Provision and configure external tools used by the Neovim configuration.
 #
-# This file is intended to be dot-sourced by win-depend.ps1.
+# This file is intended to be dot-sourced by bootstrap.ps1.
 # Dot-sourcing defines functions only. It does not install anything.
 #
 # Explicit entry point:
@@ -19,7 +19,7 @@
 #   - GitHub CLI
 #
 # Requirements:
-#   - Shared infrastructure from win-core.ps1
+#   - Shared infrastructure from 00-core.ps1
 #   - Node.js and npm for Mermaid CLI
 #   - WinGet for ImageMagick and GitHub CLI
 
@@ -38,11 +38,11 @@ $script:WinDependExternalConfig = @{
     }
 
     Ghostscript = @{
-        Version       = '10.08.0'
+        Version          = '10.08.0'
         InstallDirectory = 'C:\Program Files\gs\gs10.08.0'
-        InstallerName = 'gs10080w64.exe'
-        DownloadUrl   = 'https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/gs10080w64.exe'
-        SHA256        = '52a91b8bf09298788d7a57b9206127026c23eacd75405f0a131e26dc381dce50'
+        InstallerName    = 'gs10080w64.exe'
+        DownloadUrl      = 'https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/gs10080w64.exe'
+        SHA256           = '52a91b8bf09298788d7a57b9206127026c23eacd75405f0a131e26dc381dce50'
     }
 
     ImageMagick = @{
@@ -60,14 +60,14 @@ $script:WinDependExternalConfig = @{
 }
 
 # ---------------------------------------------------------------------------
-# Shared state and logging
+# Shared state
 # ---------------------------------------------------------------------------
 
 function Get-WinDependExternalState {
     $state = Get-WinDependState
 
     if ($null -eq $state) {
-        throw 'Shared WinDepend state is unavailable. Initialize win-core.ps1 first.'
+        throw 'Shared WinDepend state is unavailable. Initialize the core module first.'
     }
 
     return $state
@@ -93,6 +93,30 @@ function Set-WinDependExternalStateProperty {
     }
 }
 
+function Initialize-WinDependExternalState {
+    $properties = @{
+        TectonicPath        = $null
+        TectonicVersion     = $null
+        GhostscriptPath     = $null
+        GhostscriptVersion  = $null
+        GhostscriptShimPath = $null
+        ImageMagickPath     = $null
+        ImageMagickVersion  = $null
+        MermaidPath         = $null
+        MermaidVersion      = $null
+        GitHubCliPath       = $null
+        GitHubCliVersion    = $null
+    }
+
+    foreach ($name in $properties.Keys) {
+        $property = (Get-WinDependExternalState).PSObject.Properties[$name]
+
+        if ($null -eq $property) {
+            Set-WinDependExternalStateProperty -Name $name -Value $properties[$name]
+        }
+    }
+}
+
 function Write-WinDependExternalStatus {
     param(
         [Parameter(Mandatory)]
@@ -102,14 +126,7 @@ function Write-WinDependExternalStatus {
         [string]$Level = 'INFO'
     )
 
-    $color = switch ($Level) {
-        'INFO'  { 'Cyan' }
-        'OK'    { 'Green' }
-        'WARN'  { 'Yellow' }
-        'ERROR' { 'Red' }
-    }
-
-    Write-Host "[$Level] $Message" -ForegroundColor $color
+    Write-Status -Level $Level -Message $Message
 }
 
 function Clear-WinDependExternalFailures {
@@ -146,8 +163,77 @@ function Set-WinDependExternalInstalledState {
 }
 
 # ---------------------------------------------------------------------------
+# Application discovery
+# ---------------------------------------------------------------------------
+
+function Get-WinDependExternalApplication {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string[]]$Names
+    )
+
+    foreach ($name in $Names) {
+        # Get-Application returns a path string, not a command object.
+        $application = Get-Application -Name $name
+
+        if ($application) {
+            return $application
+        }
+    }
+
+    return $null
+}
+
+# ---------------------------------------------------------------------------
 # PATH management
 # ---------------------------------------------------------------------------
+
+function Test-WinDependExternalPathEntry {
+    param(
+        [AllowEmptyString()]
+        [string]$PathValue,
+
+        [Parameter(Mandatory)]
+        [string]$Entry
+    )
+
+    if ([string]::IsNullOrWhiteSpace($PathValue)) {
+        return $false
+    }
+
+    try {
+        $expected = [System.IO.Path]::GetFullPath($Entry).TrimEnd('\', '/')
+    }
+    catch {
+        return $false
+    }
+
+    foreach ($currentEntry in ($PathValue -split ';')) {
+        if ([string]::IsNullOrWhiteSpace($currentEntry)) {
+            continue
+        }
+
+        try {
+            $current = [System.IO.Path]::GetFullPath(
+                $currentEntry.Trim().Trim('"')
+            ).TrimEnd('\', '/')
+
+            if ([string]::Equals(
+                $current,
+                $expected,
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+                return $true
+            }
+        }
+        catch {
+            continue
+        }
+    }
+
+    return $false
+}
 
 function Add-WinDependExternalPath {
     param(
@@ -159,36 +245,20 @@ function Add-WinDependExternalPath {
         return $false
     }
 
-    $normalizedPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\')
+    $normalizedPath = [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
 
     $userPath = [Environment]::GetEnvironmentVariable(
         'Path',
         [EnvironmentVariableTarget]::User
     )
 
-    $userEntries = @(
-        $userPath -split ';' |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    )
+    if (-not (Test-WinDependExternalPathEntry -PathValue $userPath -Entry $normalizedPath)) {
+        $userEntries = @(
+            $userPath -split ';' |
+                Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        )
 
-    $alreadyPresent = $false
-
-    foreach ($entry in $userEntries) {
-        try {
-            $normalizedEntry = [System.IO.Path]::GetFullPath($entry).TrimEnd('\')
-
-            if ($normalizedEntry -ieq $normalizedPath) {
-                $alreadyPresent = $true
-                break
-            }
-        }
-        catch {
-            continue
-        }
-    }
-
-    if (-not $alreadyPresent) {
-        $newUserPath = @($userEntries + $normalizedPath) -join ';'
+        $newUserPath = (@($userEntries) + $normalizedPath) -join ';'
 
         [Environment]::SetEnvironmentVariable(
             'Path',
@@ -199,29 +269,13 @@ function Add-WinDependExternalPath {
         Write-WinDependExternalStatus "Added to user PATH: $normalizedPath" 'OK'
     }
 
-    $processEntries = @(
-        $env:Path -split ';' |
-            Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-    )
+    if (-not (Test-WinDependExternalPathEntry -PathValue $env:Path -Entry $normalizedPath)) {
+        $env:Path = (@($normalizedPath) + @(
+            $env:Path -split ';' |
+                Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        )) -join ';'
 
-    $processAlreadyPresent = $false
-
-    foreach ($entry in $processEntries) {
-        try {
-            $normalizedEntry = [System.IO.Path]::GetFullPath($entry).TrimEnd('\')
-
-            if ($normalizedEntry -ieq $normalizedPath) {
-                $processAlreadyPresent = $true
-                break
-            }
-        }
-        catch {
-            continue
-        }
-    }
-
-    if (-not $processAlreadyPresent) {
-        $env:Path = "$env:Path;$normalizedPath"
+        Write-WinDependExternalStatus "Added to current session PATH: $normalizedPath" 'OK'
     }
 
     return $true
@@ -233,6 +287,7 @@ function Set-WinDependExternalPath {
     $paths = @(
         $config.Tectonic.InstallDirectory
         (Join-Path $config.Ghostscript.InstallDirectory 'bin')
+        (Join-Path $HOME '.local\bin')
     )
 
     foreach ($path in $paths) {
@@ -240,6 +295,8 @@ function Set-WinDependExternalPath {
             [void](Add-WinDependExternalPath -Path $path)
         }
     }
+
+    Update-ProcessPath
 }
 
 # ---------------------------------------------------------------------------
@@ -254,10 +311,13 @@ function Get-WinDependExternalTectonicPath {
         return $expectedPath
     }
 
-    $command = Get-Command 'tectonic.exe' -ErrorAction SilentlyContinue
+    $command = Get-WinDependExternalApplication -Names @(
+        'tectonic.exe'
+        'tectonic'
+    )
 
-    if ($null -ne $command) {
-        return $command.Source
+    if ($command) {
+        return $command
     }
 
     return $null
@@ -357,12 +417,17 @@ function Test-WinDependExternalTectonic {
     }
 
     $versionOutput = & $executable --version 2>&1
+    $exitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Tectonic version check failed.'
+    if ($exitCode -ne 0) {
+        throw "Tectonic version check failed with exit code $exitCode."
     }
 
     $version = ($versionOutput | Select-Object -Last 1).ToString().Trim()
+
+    if ([string]::IsNullOrWhiteSpace($version)) {
+        throw 'Tectonic returned an empty version response.'
+    }
 
     Write-WinDependExternalStatus "Tectonic: $version" 'OK'
 
@@ -387,10 +452,13 @@ function Get-WinDependExternalGhostscriptPath {
         return $expectedPath
     }
 
-    $command = Get-Command 'gswin64c.exe' -ErrorAction SilentlyContinue
+    $command = Get-WinDependExternalApplication -Names @(
+        'gswin64c.exe'
+        'gswin64c'
+    )
 
-    if ($null -ne $command) {
-        return $command.Source
+    if ($command) {
+        return $command
     }
 
     return $null
@@ -439,7 +507,7 @@ function Install-WinDependExternalGhostscript {
 
         $confirmation = Read-Host "Install Ghostscript $($config.Version)? This requires administrator privileges. [y/N]"
 
-        if ($confirmation -notmatch '^(y|yes)$') {
+        if ($confirmation -notmatch '^(?i:y|yes)$') {
             throw 'Ghostscript installation was declined.'
         }
 
@@ -488,9 +556,11 @@ function New-WinDependExternalGhostscriptShim {
     New-Item -ItemType Directory -Path $shimDirectory -Force |
         Out-Null
 
+    $escapedExecutablePath = $ExecutablePath.Replace('"', '""')
+
     $shimContent = @"
 @echo off
-"$ExecutablePath" %*
+"$escapedExecutablePath" %*
 exit /b %ERRORLEVEL%
 "@
 
@@ -511,6 +581,10 @@ exit /b %ERRORLEVEL%
 }
 
 function Test-WinDependExternalGhostscript {
+    param(
+        [switch]$CreateShim
+    )
+
     $executable = Get-WinDependExternalGhostscriptPath
 
     if (-not $executable) {
@@ -518,19 +592,26 @@ function Test-WinDependExternalGhostscript {
     }
 
     $versionOutput = & $executable -version 2>&1
+    $exitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Ghostscript version check failed.'
+    if ($exitCode -ne 0) {
+        throw "Ghostscript version check failed with exit code $exitCode."
     }
 
     $version = ($versionOutput | Select-Object -First 1).ToString().Trim()
+
+    if ([string]::IsNullOrWhiteSpace($version)) {
+        throw 'Ghostscript returned an empty version response.'
+    }
 
     Write-WinDependExternalStatus "Ghostscript: $version" 'OK'
 
     Set-WinDependExternalStateProperty -Name 'GhostscriptPath' -Value $executable
     Set-WinDependExternalStateProperty -Name 'GhostscriptVersion' -Value $version
 
-    [void](New-WinDependExternalGhostscriptShim -ExecutablePath $executable)
+    if ($CreateShim) {
+        [void](New-WinDependExternalGhostscriptShim -ExecutablePath $executable)
+    }
 
     return $executable
 }
@@ -540,10 +621,13 @@ function Test-WinDependExternalGhostscript {
 # ---------------------------------------------------------------------------
 
 function Get-WinDependExternalImageMagickPath {
-    $command = Get-Command 'magick.exe' -ErrorAction SilentlyContinue
+    $command = Get-WinDependExternalApplication -Names @(
+        'magick.exe'
+        'magick'
+    )
 
-    if ($null -ne $command) {
-        return $command.Source
+    if ($command) {
+        return $command
     }
 
     return $null
@@ -559,26 +643,11 @@ function Install-WinDependExternalImageMagick {
         return $existingPath
     }
 
-    $winget = Get-Winget
-
-    if (-not $winget) {
-        throw 'WinGet is not available. ImageMagick cannot be installed.'
-    }
-
     Write-WinDependExternalStatus 'Installing ImageMagick through WinGet.'
 
-    & $winget install `
-        --id $config.PackageId `
-        --exact `
-        --silent `
-        --accept-package-agreements `
-        --accept-source-agreements
+    Invoke-WingetInstall -PackageId $config.PackageId
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "WinGet failed to install ImageMagick. Exit code: $LASTEXITCODE"
-    }
-
-    Refresh-ProcessPath
+    Update-ProcessPath
 
     $installedPath = Get-WinDependExternalImageMagickPath
 
@@ -601,12 +670,17 @@ function Test-WinDependExternalImageMagick {
     }
 
     $versionOutput = & $executable -version 2>&1
+    $exitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw 'ImageMagick version check failed.'
+    if ($exitCode -ne 0) {
+        throw "ImageMagick version check failed with exit code $exitCode."
     }
 
     $version = ($versionOutput | Select-Object -First 1).ToString().Trim()
+
+    if ([string]::IsNullOrWhiteSpace($version)) {
+        throw 'ImageMagick returned an empty version response.'
+    }
 
     Write-WinDependExternalStatus "ImageMagick: $version" 'OK'
 
@@ -621,16 +695,36 @@ function Test-WinDependExternalImageMagick {
 # ---------------------------------------------------------------------------
 
 function Get-WinDependExternalMermaidPath {
-    $command = Get-Command 'mmdc.cmd' -ErrorAction SilentlyContinue
+    $command = Get-WinDependExternalApplication -Names @(
+        'mmdc.cmd'
+        'mmdc'
+    )
 
-    if ($null -ne $command) {
-        return $command.Source
+    if ($command) {
+        return $command
     }
 
-    $command = Get-Command 'mmdc' -ErrorAction SilentlyContinue
+    return $null
+}
 
-    if ($null -ne $command) {
-        return $command.Source
+function Get-WinDependExternalNpm {
+    $state = Get-WinDependExternalState
+
+    if (
+        $null -ne $state.PSObject.Properties['NpmPath'] -and
+        -not [string]::IsNullOrWhiteSpace([string]$state.NpmPath) -and
+        (Test-Path -LiteralPath $state.NpmPath -PathType Leaf)
+    ) {
+        return $state.NpmPath
+    }
+
+    $npm = Get-WinDependExternalApplication -Names @(
+        'npm.cmd'
+        'npm'
+    )
+
+    if ($npm) {
+        return $npm
     }
 
     return $null
@@ -646,25 +740,22 @@ function Install-WinDependExternalMermaid {
         return $existingPath
     }
 
-    $npm = Get-Command 'npm.cmd' -ErrorAction SilentlyContinue
+    $npm = Get-WinDependExternalNpm
 
-    if ($null -eq $npm) {
-        $npm = Get-Command 'npm' -ErrorAction SilentlyContinue
-    }
-
-    if ($null -eq $npm) {
+    if (-not $npm) {
         throw 'npm was not found. Install and initialize the Node.js module first.'
     }
 
     Write-WinDependExternalStatus 'Installing Mermaid CLI globally through npm.'
 
-    & $npm.Source install --global $config.PackageName
+    & $npm install --global $config.PackageName
+    $exitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "npm failed to install Mermaid CLI. Exit code: $LASTEXITCODE"
+    if ($exitCode -ne 0) {
+        throw "npm failed to install Mermaid CLI. Exit code: $exitCode"
     }
 
-    Refresh-ProcessPath
+    Update-ProcessPath
 
     $installedPath = Get-WinDependExternalMermaidPath
 
@@ -687,12 +778,17 @@ function Test-WinDependExternalMermaid {
     }
 
     $versionOutput = & $executable --version 2>&1
+    $exitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Mermaid CLI version check failed.'
+    if ($exitCode -ne 0) {
+        throw "Mermaid CLI version check failed with exit code $exitCode."
     }
 
     $version = ($versionOutput | Select-Object -Last 1).ToString().Trim()
+
+    if ([string]::IsNullOrWhiteSpace($version)) {
+        throw 'Mermaid CLI returned an empty version response.'
+    }
 
     Write-WinDependExternalStatus "Mermaid CLI version: $version" 'OK'
 
@@ -707,14 +803,13 @@ function Test-WinDependExternalMermaid {
 # ---------------------------------------------------------------------------
 
 function Get-WinDependExternalGitHubCliPath {
-    $command = Get-Command 'gh.exe' -ErrorAction SilentlyContinue
+    $command = Get-WinDependExternalApplication -Names @(
+        'gh.exe'
+        'gh'
+    )
 
-    if ($null -eq $command) {
-        $command = Get-Command 'gh' -ErrorAction SilentlyContinue
-    }
-
-    if ($null -ne $command) {
-        return $command.Source
+    if ($command) {
+        return $command
     }
 
     $candidates = @(
@@ -741,26 +836,11 @@ function Install-WinDependExternalGitHubCli {
         return $existingPath
     }
 
-    $winget = Get-Winget
-
-    if (-not $winget) {
-        throw 'WinGet is not available. GitHub CLI cannot be installed.'
-    }
-
     Write-WinDependExternalStatus 'Installing GitHub CLI through WinGet.'
 
-    & $winget install `
-        --id $config.PackageId `
-        --exact `
-        --silent `
-        --accept-package-agreements `
-        --accept-source-agreements
+    Invoke-WingetInstall -PackageId $config.PackageId
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "WinGet failed to install GitHub CLI. Exit code: $LASTEXITCODE"
-    }
-
-    Refresh-ProcessPath
+    Update-ProcessPath
 
     $installedPath = Get-WinDependExternalGitHubCliPath
 
@@ -783,9 +863,10 @@ function Test-WinDependExternalGitHubCli {
     }
 
     $versionOutput = & $executable --version 2>&1
+    $exitCode = $LASTEXITCODE
 
-    if ($LASTEXITCODE -ne 0) {
-        throw 'GitHub CLI version check failed.'
+    if ($exitCode -ne 0) {
+        throw "GitHub CLI version check failed with exit code $exitCode."
     }
 
     $version = ($versionOutput | Select-Object -First 1).ToString().Trim()
@@ -807,8 +888,7 @@ function Test-WinDependExternalGitHubCli {
 # ---------------------------------------------------------------------------
 # Individual initialization steps
 #
-# Invoke-Step in win-core.ps1 owns step-level logging.
-# These functions therefore only report tool-specific activity.
+# Invoke-Step in 00-core.ps1 owns step-level logging and failure collection.
 # ---------------------------------------------------------------------------
 
 function Initialize-WinDependExternalTectonic {
@@ -827,7 +907,7 @@ function Initialize-WinDependExternalTectonic {
 
         $confirmation = Read-Host 'Install Tectonic now? [y/N]'
 
-        if ($confirmation -notmatch '^(y|yes)$') {
+        if ($confirmation -notmatch '^(?i:y|yes)$') {
             throw 'Tectonic installation was declined.'
         }
 
@@ -852,7 +932,7 @@ function Initialize-WinDependExternalGhostscript {
         [void](Install-WinDependExternalGhostscript)
     }
 
-    [void](Test-WinDependExternalGhostscript)
+    [void](Test-WinDependExternalGhostscript -CreateShim:(-not $CheckOnly))
 }
 
 function Initialize-WinDependExternalImageMagick {
@@ -937,6 +1017,7 @@ function Initialize-WinDependExternal {
         throw 'WinDepend core has not been initialized. Run Initialize-WinDependCore first.'
     }
 
+    Initialize-WinDependExternalState
     Clear-WinDependExternalFailures
 
     # Configure PATH only. No dependency installation or verification.
@@ -951,7 +1032,7 @@ function Initialize-WinDependExternal {
         return $state
     }
 
-    # Check-only mode never installs tools or modifies PATH.
+    # Check-only mode verifies installed tools without changing PATH.
     if ($CheckOnly) {
         Invoke-Step -Name 'Tectonic' -Action {
             Initialize-WinDependExternalTectonic -CheckOnly
@@ -1008,4 +1089,3 @@ function Initialize-WinDependExternal {
 
     return $state
 }
-

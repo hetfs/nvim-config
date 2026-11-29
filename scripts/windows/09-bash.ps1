@@ -3,8 +3,14 @@
 # Module:
 #   scripts/windows/win-bash.ps1
 #
+# This file is intended to be dot-sourced by bootstrap.ps1.
+# Dot-sourcing defines functions only. It does not install anything.
+#
 # Entry point:
 #   Initialize-WinDependBash
+#
+# Requirements:
+#   - Shared infrastructure from 00-core.ps1
 #
 # Dependencies:
 #   - Git for Windows (Bash runtime)
@@ -20,7 +26,19 @@
 #   - ShellCheck: WinGet
 #   - shfmt: WinGet
 #
+# Environment changes:
+#   - PATH changes are process-scoped.
+#   - No persistent Windows environment variables are modified.
+#
 # No Neovim plugins or Mason packages are installed.
+#
+# Shared core functions:
+#   Get-WinDependState
+#   Get-Application
+#   Invoke-WingetInstall
+#   Update-ProcessPath
+#   Invoke-Step
+#   Write-Status
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -30,6 +48,7 @@ $ErrorActionPreference = 'Stop'
 # ---------------------------------------------------------------------------
 
 function Set-WinDependBashStateProperty {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Name,
@@ -40,19 +59,17 @@ function Set-WinDependBashStateProperty {
 
     $state = Get-WinDependState
 
-    if (-not $state) {
+    if ($null -eq $state) {
         throw 'WinDepend shared state is unavailable.'
     }
 
     $property = $state.PSObject.Properties[$Name]
 
     if ($null -eq $property) {
-        Add-Member `
-            -InputObject $state `
+        $state | Add-Member `
             -MemberType NoteProperty `
             -Name $Name `
-            -Value $Value `
-            -Force
+            -Value $Value
     }
     else {
         $property.Value = $Value
@@ -60,10 +77,17 @@ function Set-WinDependBashStateProperty {
 }
 
 function Clear-WinDependBashFailures {
+    [CmdletBinding()]
+    param()
+
     $state = Get-WinDependState
 
-    if (-not $state) {
+    if ($null -eq $state) {
         throw 'WinDepend shared state is unavailable.'
+    }
+
+    if ($null -eq $state.Failures) {
+        throw 'WinDepend failure collection is unavailable.'
     }
 
     # Remove only failures belonging to this module.
@@ -86,9 +110,12 @@ function Clear-WinDependBashFailures {
 }
 
 function Update-WinDependBashFailureState {
+    [CmdletBinding()]
+    param()
+
     $state = Get-WinDependState
 
-    if (-not $state) {
+    if ($null -eq $state) {
         throw 'WinDepend shared state is unavailable.'
     }
 
@@ -100,6 +127,7 @@ function Update-WinDependBashFailureState {
 # ---------------------------------------------------------------------------
 
 function Write-WinDependBashStatus {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [ValidateSet('INFO', 'OK', 'WARN', 'ERROR')]
@@ -117,6 +145,7 @@ function Write-WinDependBashStatus {
 # ---------------------------------------------------------------------------
 
 function Add-WinDependBashProcessPath {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Path
@@ -126,18 +155,43 @@ function Add-WinDependBashProcessPath {
         throw "PATH directory does not exist: $Path"
     }
 
-    $entries = @(
-        $env:Path -split ';' |
-            Where-Object { $_.Trim() -ne '' }
+    $normalizedPath = [IO.Path]::GetFullPath($Path).TrimEnd(
+        [IO.Path]::DirectorySeparatorChar,
+        [IO.Path]::AltDirectorySeparatorChar
     )
 
-    $exists = $entries | Where-Object {
-        $_.Trim().TrimEnd('\') -ieq $Path.TrimEnd('\')
-    }
+    $entries = @(
+        $env:Path -split [regex]::Escape([IO.Path]::PathSeparator) |
+            Where-Object {
+                -not [string]::IsNullOrWhiteSpace($_)
+            }
+    )
 
-    if (-not $exists) {
-        $env:Path = (@($Path) + $entries) -join ';'
-    }
+    $remainingEntries = @(
+        $entries | Where-Object {
+            $entry = $_.Trim().Trim('"')
+
+            try {
+                $normalizedEntry = [IO.Path]::GetFullPath($entry).TrimEnd(
+                    [IO.Path]::DirectorySeparatorChar,
+                    [IO.Path]::AltDirectorySeparatorChar
+                )
+
+                -not [string]::Equals(
+                    $normalizedEntry,
+                    $normalizedPath,
+                    [StringComparison]::OrdinalIgnoreCase
+                )
+            }
+            catch {
+                # Preserve unrelated PATH entries that cannot be normalized.
+                $true
+            }
+        }
+    )
+
+    # Put the requested directory first without duplicating it.
+    $env:Path = (@($normalizedPath) + $remainingEntries) -join [IO.Path]::PathSeparator
 }
 
 # ---------------------------------------------------------------------------
@@ -145,22 +199,27 @@ function Add-WinDependBashProcessPath {
 # ---------------------------------------------------------------------------
 
 function Get-WinDependBashCommand {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Name
     )
 
-    $command = Get-Command $Name -ErrorAction SilentlyContinue
+    $command = Get-Command `
+        -Name $Name `
+        -CommandType Application `
+        -ErrorAction SilentlyContinue |
+        Select-Object -First 1
 
-    if (-not $command) {
+    if ($null -eq $command) {
         return $null
     }
 
-    if ($command.Source) {
+    if (-not [string]::IsNullOrWhiteSpace($command.Source)) {
         return $command.Source
     }
 
-    if ($command.Path) {
+    if (-not [string]::IsNullOrWhiteSpace($command.Path)) {
         return $command.Path
     }
 
@@ -168,9 +227,12 @@ function Get-WinDependBashCommand {
 }
 
 function Get-WinDependBashRuntime {
+    [CmdletBinding()]
+    param()
+
     $candidates = @(
-        "$env:ProgramFiles\Git\bin\bash.exe"
-        "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe"
+        (Join-Path $env:ProgramFiles 'Git\bin\bash.exe')
+        (Join-Path $env:LOCALAPPDATA 'Programs\Git\bin\bash.exe')
     )
 
     foreach ($candidate in $candidates) {
@@ -183,25 +245,62 @@ function Get-WinDependBashRuntime {
 }
 
 # ---------------------------------------------------------------------------
+# Native command verification
+# ---------------------------------------------------------------------------
+
+function Get-WinDependBashCommandVersion {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$Path,
+
+        [Parameter()]
+        [string[]]$ArgumentList = @()
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Executable was not found: $Path"
+    }
+
+    $output = @(& $Path @ArgumentList 2>&1)
+    $exitCode = $LASTEXITCODE
+
+    $versionText = ($output | ForEach-Object {
+        [string]$_
+    }) -join "`n"
+
+    if ($exitCode -ne 0) {
+        throw "Command failed with exit code ${exitCode}. Executable: $Path. Output: $versionText"
+    }
+
+    if ([string]::IsNullOrWhiteSpace($versionText)) {
+        throw "Command returned no version information: $Path"
+    }
+
+    return $versionText.Trim()
+}
+
+# ---------------------------------------------------------------------------
 # WinGet installation
 # ---------------------------------------------------------------------------
 
 function Install-WinDependBashPackage {
+    [CmdletBinding()]
     param(
         [Parameter(Mandatory)]
         [string]$Name,
 
         [Parameter(Mandatory)]
-        [string]$Id
+        [string]$PackageId
     )
 
     Write-WinDependBashStatus `
         -Level INFO `
         -Message "Installing $Name through WinGet..."
 
-    Invoke-WingetInstall -Name $Name -Id $Id
+    Invoke-WingetInstall -PackageId $PackageId
 
-    Refresh-ProcessPath
+    Update-ProcessPath
 }
 
 # ---------------------------------------------------------------------------
@@ -209,21 +308,24 @@ function Install-WinDependBashPackage {
 # ---------------------------------------------------------------------------
 
 function Initialize-WinDependBashRuntime {
+    [CmdletBinding()]
+    param()
+
     Write-WinDependBashStatus `
         -Level INFO `
         -Message 'Checking Git for Windows Bash...'
 
     $bashPath = Get-WinDependBashRuntime
 
-    if (-not $bashPath) {
+    if ([string]::IsNullOrWhiteSpace($bashPath)) {
         Install-WinDependBashPackage `
             -Name 'Git for Windows' `
-            -Id 'Git.Git'
+            -PackageId 'Git.Git'
 
         $bashPath = Get-WinDependBashRuntime
     }
 
-    if (-not $bashPath) {
+    if ([string]::IsNullOrWhiteSpace($bashPath)) {
         throw 'Git Bash was not found after installation.'
     }
 
@@ -231,13 +333,24 @@ function Initialize-WinDependBashRuntime {
 
     Add-WinDependBashProcessPath -Path $bashDirectory
 
+    # Verify the Bash runtime.
+    $bashVersion = Get-WinDependBashCommandVersion `
+        -Path $bashPath `
+        -ArgumentList @('--version')
+
+    $bashVersionLine = ($bashVersion -split "`n")[0]
+
     Set-WinDependBashStateProperty `
         -Name 'BashPath' `
         -Value $bashPath
 
     Write-WinDependBashStatus `
         -Level OK `
-        -Message "Git Bash: $bashPath"
+        -Message "Git Bash verified: $bashVersionLine"
+
+    Write-WinDependBashStatus `
+        -Level OK `
+        -Message "Executable: $bashPath"
 }
 
 # ---------------------------------------------------------------------------
@@ -245,9 +358,12 @@ function Initialize-WinDependBashRuntime {
 # ---------------------------------------------------------------------------
 
 function Get-WinDependBashNpm {
+    [CmdletBinding()]
+    param()
+
     $npmPath = Get-WinDependBashCommand -Name 'npm.cmd'
 
-    if (-not $npmPath) {
+    if ([string]::IsNullOrWhiteSpace($npmPath)) {
         $npmPath = Get-WinDependBashCommand -Name 'npm'
     }
 
@@ -255,32 +371,54 @@ function Get-WinDependBashNpm {
 }
 
 function Initialize-WinDependBashNpm {
+    [CmdletBinding()]
+    param()
+
     $npmPath = Get-WinDependBashNpm
 
-    if (-not $npmPath) {
+    # Install Node.js LTS only when npm is unavailable.
+    if ([string]::IsNullOrWhiteSpace($npmPath)) {
         Write-WinDependBashStatus `
             -Level WARN `
             -Message 'npm was not found. Installing Node.js LTS...'
 
         Install-WinDependBashPackage `
             -Name 'Node.js LTS' `
-            -Id 'OpenJS.NodeJS.LTS'
+            -PackageId 'OpenJS.NodeJS.LTS'
 
         $npmPath = Get-WinDependBashNpm
     }
 
-    if (-not $npmPath) {
+    if ([string]::IsNullOrWhiteSpace($npmPath)) {
         throw 'npm was not found after installing Node.js LTS.'
     }
 
     $nodePath = Get-WinDependBashCommand -Name 'node.exe'
 
-    if (-not $nodePath) {
+    if ([string]::IsNullOrWhiteSpace($nodePath)) {
         $nodePath = Get-WinDependBashCommand -Name 'node'
     }
 
-    if (-not $nodePath) {
+    if ([string]::IsNullOrWhiteSpace($nodePath)) {
         throw 'Node.js was not found, although npm is available.'
+    }
+
+    # Verify Node.js.
+    $nodeVersion = Get-WinDependBashCommandVersion `
+        -Path $nodePath `
+        -ArgumentList @('--version')
+
+    if ($nodeVersion -notmatch '^v\d+\.\d+\.\d+') {
+        throw "Node.js returned an invalid version string: $nodeVersion"
+    }
+
+    # Verify npm.
+    $npmVersion = Get-WinDependBashCommandVersion `
+        -Path $npmPath `
+        -ArgumentList @('--version')
+
+    if ($npmVersion -notmatch '^\d+\.\d+\.\d+') {
+        throw "npm returned an invalid version string: $npmVersion"
     }
 
     Set-WinDependBashStateProperty `
@@ -293,11 +431,11 @@ function Initialize-WinDependBashNpm {
 
     Write-WinDependBashStatus `
         -Level OK `
-        -Message "Node.js: $nodePath"
+        -Message "Node.js verified: $nodeVersion"
 
     Write-WinDependBashStatus `
         -Level OK `
-        -Message "npm: $npmPath"
+        -Message "npm verified: $npmVersion"
 
     return $npmPath
 }
@@ -307,37 +445,52 @@ function Initialize-WinDependBashNpm {
 # ---------------------------------------------------------------------------
 
 function Initialize-WinDependBashLanguageServer {
+    [CmdletBinding()]
+    param()
+
     Write-WinDependBashStatus `
         -Level INFO `
         -Message 'Checking Bash Language Server...'
 
-    # Always verify Node.js and npm and record their paths,
-    # even when the language server is already installed.
+    # Always verify Node.js and npm and record their paths.
     $npmPath = Initialize-WinDependBashNpm
 
     $serverPath = Get-WinDependBashCommand `
         -Name 'bash-language-server'
 
-    if (-not $serverPath) {
+    if ([string]::IsNullOrWhiteSpace($serverPath)) {
         Write-WinDependBashStatus `
             -Level INFO `
             -Message 'Installing Bash Language Server through npm...'
 
-        & $npmPath install --global 'bash-language-server'
+        $installOutput = @(
+            & $npmPath install --global 'bash-language-server' 2>&1
+        )
 
-        if ($LASTEXITCODE -ne 0) {
-            throw "Bash Language Server installation failed (exit code: $LASTEXITCODE)."
+        $installExitCode = $LASTEXITCODE
+
+        if ($installExitCode -ne 0) {
+            $installText = ($installOutput | ForEach-Object {
+                [string]$_
+            }) -join "`n"
+
+            throw "Bash Language Server installation failed with exit code ${installExitCode}. Output: $installText"
         }
 
-        Refresh-ProcessPath
+        Update-ProcessPath
 
         $serverPath = Get-WinDependBashCommand `
             -Name 'bash-language-server'
     }
 
-    if (-not $serverPath) {
+    if ([string]::IsNullOrWhiteSpace($serverPath)) {
         throw 'Bash Language Server is not available on PATH after installation.'
     }
+
+    # Verify the language server executable.
+    $serverVersion = Get-WinDependBashCommandVersion `
+        -Path $serverPath `
+        -ArgumentList @('--version')
 
     Set-WinDependBashStateProperty `
         -Name 'BashLanguageServerPath' `
@@ -345,7 +498,11 @@ function Initialize-WinDependBashLanguageServer {
 
     Write-WinDependBashStatus `
         -Level OK `
-        -Message "Bash Language Server: $serverPath"
+        -Message "Bash Language Server verified: $serverVersion"
+
+    Write-WinDependBashStatus `
+        -Level OK `
+        -Message "Executable: $serverPath"
 }
 
 # ---------------------------------------------------------------------------
@@ -353,18 +510,23 @@ function Initialize-WinDependBashLanguageServer {
 # ---------------------------------------------------------------------------
 
 function Initialize-WinDependBashShellTools {
+    [CmdletBinding()]
+    param()
+
     $tools = @(
         @{
             Name = 'ShellCheck'
-            Id = 'koalaman.shellcheck'
-            Tool = 'shellcheck.exe'
+            PackageId = 'koalaman.shellcheck'
+            Executable = 'shellcheck.exe'
             StateProperty = 'ShellCheckPath'
+            Arguments = @('--version')
         },
         @{
             Name = 'shfmt'
-            Id = 'mvdan.shfmt'
-            Tool = 'shfmt.exe'
+            PackageId = 'mvdan.shfmt'
+            Executable = 'shfmt.exe'
             StateProperty = 'ShfmtPath'
+            Arguments = @('--version')
         }
     )
 
@@ -373,19 +535,24 @@ function Initialize-WinDependBashShellTools {
             -Level INFO `
             -Message "Checking $($tool.Name)..."
 
-        $toolPath = Get-WinDependBashCommand -Name $tool.Tool
+        $toolPath = Get-WinDependBashCommand -Name $tool.Executable
 
-        if (-not $toolPath) {
+        if ([string]::IsNullOrWhiteSpace($toolPath)) {
             Install-WinDependBashPackage `
                 -Name $tool.Name `
-                -Id $tool.Id
+                -PackageId $tool.PackageId
 
-            $toolPath = Get-WinDependBashCommand -Name $tool.Tool
+            $toolPath = Get-WinDependBashCommand -Name $tool.Executable
         }
 
-        if (-not $toolPath) {
+        if ([string]::IsNullOrWhiteSpace($toolPath)) {
             throw "$($tool.Name) was not found on PATH after installation."
         }
+
+        # Verify the executable and its version.
+        $toolVersion = Get-WinDependBashCommandVersion `
+            -Path $toolPath `
+            -ArgumentList $tool.Arguments
 
         Set-WinDependBashStateProperty `
             -Name $tool.StateProperty `
@@ -393,63 +560,74 @@ function Initialize-WinDependBashShellTools {
 
         Write-WinDependBashStatus `
             -Level OK `
-            -Message "$($tool.Name): $toolPath"
+            -Message "$($tool.Name) verified: $toolVersion"
+
+        Write-WinDependBashStatus `
+            -Level OK `
+            -Message "Executable: $toolPath"
     }
 }
 
 # ---------------------------------------------------------------------------
-# Verification
+# Final verification
 # ---------------------------------------------------------------------------
 
 function Test-WinDependBashDependencies {
+    [CmdletBinding()]
+    param()
+
     Write-WinDependBashStatus `
         -Level INFO `
         -Message 'Verifying Shell dependencies...'
 
+    $state = Get-WinDependState
+
     $checks = @(
         @{
-            Name = 'Bash'
-            Tool = 'bash.exe'
+            Name = 'Git Bash'
+            Path = $state.BashPath
         },
         @{
             Name = 'Node.js'
-            Tool = 'node.exe'
+            Path = $state.BashNodePath
         },
         @{
             Name = 'npm'
-            Tool = 'npm.cmd'
+            Path = $state.NpmPath
         },
         @{
             Name = 'Bash Language Server'
-            Tool = 'bash-language-server'
+            Path = $state.BashLanguageServerPath
         },
         @{
             Name = 'ShellCheck'
-            Tool = 'shellcheck.exe'
+            Path = $state.ShellCheckPath
         },
         @{
             Name = 'shfmt'
-            Tool = 'shfmt.exe'
+            Path = $state.ShfmtPath
         }
     )
 
-    $failed = @()
+    $failed = [System.Collections.Generic.List[string]]::new()
 
     foreach ($check in $checks) {
-        $commandPath = Get-WinDependBashCommand -Name $check.Tool
+        $commandPath = $check.Path
 
-        if ($commandPath) {
-            Write-WinDependBashStatus `
-                -Level OK `
-                -Message "$($check.Name): $commandPath"
-        }
-        else {
+        if ([string]::IsNullOrWhiteSpace($commandPath) -or
+            -not (Test-Path -LiteralPath $commandPath -PathType Leaf)) {
+
             Write-WinDependBashStatus `
                 -Level ERROR `
-                -Message "$($check.Name) is not available on PATH."
+                -Message "$($check.Name) is unavailable."
 
-            $failed += $check.Name
+            $failed.Add($check.Name)
+            continue
         }
+
+        Write-WinDependBashStatus `
+            -Level OK `
+            -Message "$($check.Name): $commandPath"
     }
 
     if ($failed.Count -gt 0) {
@@ -457,25 +635,8 @@ function Test-WinDependBashDependencies {
     }
 
     Write-WinDependBashStatus `
-        -Level INFO `
-        -Message 'Installed tool versions...'
-
-    $bashPath = Get-WinDependBashCommand -Name 'bash.exe'
-    $nodePath = Get-WinDependBashCommand -Name 'node.exe'
-    $npmPath = Get-WinDependBashCommand -Name 'npm.cmd'
-    $serverPath = Get-WinDependBashCommand -Name 'bash-language-server'
-    $shellCheckPath = Get-WinDependBashCommand -Name 'shellcheck.exe'
-    $shfmtPath = Get-WinDependBashCommand -Name 'shfmt.exe'
-
-    & $bashPath --version | Select-Object -First 1
-    & $nodePath --version
-    & $npmPath --version
-    & $serverPath --version
-
-    & $shellCheckPath --version |
-        Select-String 'version:'
-
-    & $shfmtPath --version
+        -Level OK `
+        -Message 'All Shell dependencies are available.'
 }
 
 # ---------------------------------------------------------------------------
@@ -488,8 +649,16 @@ function Initialize-WinDependBash {
 
     $state = Get-WinDependState
 
-    if (-not $state -or -not $state.Initialized) {
+    if ($null -eq $state -or -not $state.Initialized) {
         throw 'WinDepend core is not initialized. Run Initialize-WinDependCore first.'
+    }
+
+    if (-not $IsWindows) {
+        throw 'Bash language support provisioning is supported on Windows only.'
+    }
+
+    if ($null -eq $state.Failures) {
+        throw 'WinDepend failure collection is unavailable.'
     }
 
     # Clear stale Bash failures from earlier runs.
@@ -499,10 +668,6 @@ function Initialize-WinDependBash {
     Write-Host ''
     Write-Host 'Shell language support - Windows dependencies' -ForegroundColor White
     Write-Host ''
-
-    if (-not $IsWindows) {
-        throw 'Bash language support provisioning is supported on Windows only.'
-    }
 
     $steps = @(
         @{
@@ -527,7 +692,7 @@ function Initialize-WinDependBash {
         Invoke-Step -Name $step.Name -Action $step.Action | Out-Null
     }
 
-    # Recalculate from the complete failure collection.
+    # Recalculate failure status from the complete shared failure collection.
     Update-WinDependBashFailureState
 
     return Get-WinDependState
