@@ -1,683 +1,750 @@
-# Roadmap
-
-## Table of Contents
-
-- [Current Status](#current-status)
-- [Stage Governance](#stage-governance)
-- [Stage 13 — Language Packs](#stage-13--language-packs)
-  - [Objective](#objective)
-  - [Language Support Overview](#language-support-overview)
-  - [Core Language Baseline](#core-language-baseline)
-  - [Additional Integrations](#additional-integrations)
-  - [Future Language Support](#future-language-support)
-  - [Scope](#scope)
-  - [Completion Criteria](#completion-criteria)
-  - [Implementation Boundaries](#implementation-boundaries)
-  - [Stage Closeout](#stage-closeout)
-- [Stage 14 — Debugging (DAP)](#stage-14--debugging-dap)
-  - [Objective](#objective-1)
-  - [Selected Components](#selected-components)
-  - [Current Architecture](#current-architecture)
-  - [Language Coverage](#language-coverage)
-  - [Implemented Workflows](#implemented-workflows)
-  - [Validation Results](#validation-results)
-  - [Remaining Scope](#remaining-scope)
-  - [Implementation Boundaries](#implementation-boundaries-1)
-  - [Completion Criteria](#completion-criteria-1)
-  - [Stage Closeout](#stage-closeout-1)
-- [Stage 15 — Development Workflows](#stage-15--development-workflows)
-  - [Objective](#objective-2)
-  - [Selected Integration](#selected-integration)
-  - [Scope](#scope-2)
-  - [Implementation Boundaries](#implementation-boundaries-2)
-  - [Completion Criteria](#completion-criteria-2)
-  - [Stage Closeout](#stage-closeout-2)
-
----
+# Architecture
 
-## Current Status
-
-The project follows a 31-stage implementation roadmap. Implementation progress, validation results, and formal stage acceptance are tracked independently.
-
-### Completed stages
-
-- **Stages 01–03:** Complete.
-- **Stages 05–09:** Complete. Stage 09, including the native LSP and LazyDev implementation and its defined validation, is formally closed.
-- **Stage 11 — Format and Lint:** Complete. The defined manual formatting workflows and automated validation have passed. Python's Ruff native LSP lint integration was also implemented and validated as part of the Python language pack.
-- **Stage 13 — Language Packs:** Complete. All 13 core language groups and 5 additional integrations have been implemented and validated.
-- **Stages 21–22:** Complete. Acceptance tests have passed.
-- **Stages 27–28:** Complete. Acceptance tests have passed.
+## Purpose
 
-### In-progress stages
+`nvim-config` is a native-first, modular Neovim configuration built incrementally around Neovim's built-in capabilities.
 
-- **Stage 04 — Native Workflows:** In progress. The native commenting workflow remains unresolved. The stage must remain open until all outstanding requirements are implemented and validated.
-- **Stage 10 — Completion and Snippets:** Implementation complete; interactive verification in progress. Completion, snippet expansion, and related behavior must be verified before formal closeout.
-- **Stage 12 — Git, Root, and Sessions:** In progress. Gitsigns, `project.nvim`, and `mini.sessions` are implemented. Interactive validation of Git workflows, project navigation, and session save/restore has passed. Stage 12 smoke tests also pass on Neovim 0.12.6. Documentation, dependency and keymap alignment, and remaining closeout requirements are outstanding.
-- **Stage 14 — Debugging (DAP):** Core implementation complete for Lua, C, and C++. All nine reported DAP tests pass. Additional language integrations, dependency documentation, cross-platform validation, and formal acceptance remain outstanding.
-- **Stage 15 — Development Workflows:** CodeCompanion configuration work is complete. Formal acceptance remains pending.
-
-### Planned and reserved stages
-
-- **Stage 16:** Reserved. Scope has not been defined.
-- **Stages 29–31:** Planned.
-
-### Implemented stages awaiting acceptance
-
-- **Stages 17–20:** Implemented; behavioral or runtime acceptance remains outstanding.
-- **Stages 23–26:** Implemented; behavioral or visual acceptance remains outstanding.
-
-### Status summary
-
-| Stage | Scope | Status |
-|---|---|---|
-| 01–03 | Foundation and modular configuration | Complete |
-| 04 | Native Workflows | In progress |
-| 05–09 | Plugin management, discovery, navigation, Tree-sitter, and LSP | Complete |
-| 10 | Completion and Snippets | Implementation complete; verification in progress |
-| 11 | Format and Lint | Complete |
-| 12 | Git, Root, and Sessions | In progress |
-| 13 | Language Packs | Complete |
-| 14 | Debugging (DAP) | Core implementation validated; broader acceptance outstanding |
-| 15 | Development Workflows | Configuration complete; acceptance pending |
-| 16 | Reserved | Scope undefined |
-| 17–20 | Later roadmap stages | Implemented; acceptance outstanding |
-| 21–22 | Later roadmap stages | Complete |
-| 23–26 | Later roadmap stages | Implemented; acceptance outstanding |
-| 27–28 | Later roadmap stages | Complete |
-| 29–31 | Later roadmap stages | Planned |
-
----
-
-## Stage Governance
-
-Stage completion is determined by its defined implementation, validation, and formal closeout requirements.
-
-Progress in later stages must not be used to imply that outstanding requirements in earlier stages have been resolved.
-
-### Status and dependency rules
-
-- Completing Stage 12 does not reopen or change the completion status of Stage 09.
-- Completing Stage 13 does not close Stage 10 or resolve its outstanding verification requirements.
-- Stage 13 does not change the completion status of Stage 11.
-- Additional language-specific integrations do not change the established core language baseline.
-- Future language candidates do not count toward completed core or additional integrations.
-- Configuration files or successful startup alone do not establish stage completion.
-- Plugin admission does not establish successful installation or behavioral acceptance.
-- Keymap registration does not establish that the associated workflow operates correctly.
-- Passing tests in a later stage does not automatically satisfy the acceptance criteria of an earlier stage.
-- Successful validation of selected DAP integrations does not establish completion of every planned Stage 14 debugger integration.
-- Cross-platform compatibility must not be assumed from validation on a single operating system.
+Its architecture prioritizes a small, reliable foundation, explicit plugin admission, predictable startup behavior, controlled dependency management, and stage-by-stage validation.
 
-### Stage maintenance
+> **Minimum installation. Compose the rest.**
 
-Update this roadmap whenever a stage formally changes status.
+The guiding principle is to build the smallest reliable foundation, compose additional capabilities deliberately, and validate each stage before proceeding.
 
-Every stage must maintain a clear distinction between:
+The architecture is designed to remain understandable as the configuration grows. Each module has a defined responsibility, external dependencies remain separate from Neovim plugins, and implementation status is distinguished from verified behavior and formal stage completion.
 
-1. **Implementation:** The required configuration and functionality exist.
-2. **Validation:** The defined automated and interactive checks have passed.
-3. **Formal closeout:** All stage requirements and acceptance criteria have been satisfied.
+## Design Principles
 
-Do not mark a stage complete solely because its configuration loads or its implementation appears functional.
+### 1. Native-first
 
----
+Prefer Neovim's built-in capabilities when they satisfy the requirement.
 
-# Stage 13 — Language Packs
+Examples include:
 
-<badge color="success">Complete</badge>
+- Native options and key mappings.
+- Autocommands and autocmd groups.
+- Built-in LSP configuration and activation APIs.
+- Native commenting mappings and editing workflows.
+- `vim.pack` for plugin management.
+- Native session and project-related workflows where they satisfy the requirement.
 
-## Objective
+External plugins should provide a clearly justified capability rather than duplicate functionality that Neovim already supplies adequately.
 
-Extend the configuration to support selected programming languages, markup formats, and development tooling environments while maintaining modular language support, explicit dependencies, and a clear separation between Neovim configuration and external tool installation.
+Using an external plugin does not automatically justify introducing additional abstractions around functionality that Neovim already provides.
 
-## Language Support Overview
+### 2. Explicit plugin admission
 
-Stage 13 covers 13 core language groups and 5 additional integrations.
+A plugin is not installed merely because it appears in documentation, an inventory, or a future-stage plan.
 
-| Classification | Count |
-|---|---:|
-| Core language groups | 13 |
-| Additional integrations | 5 |
-| **Total implemented integrations** | **18** |
+**Approval is not installation.**
 
-Four additional languages are identified as future candidates. They are not included in the current implementation count or Stage 13 completion criteria.
+Each plugin must be evaluated against the project's requirements, native alternatives, maintenance considerations, dependencies, and intended stage.
 
-## Core Language Baseline
+Installation occurs only when the plugin is explicitly admitted into the implementation.
 
-The core baseline consists of the following 13 language groups.
+A documented candidate is not necessarily approved, installed, initialized, or validated.
 
-### Core language inventory
+Plugin provisioning and plugin initialization must also remain distinguishable. A provisioned plugin should not be assumed to be operational until its setup and required runtime behavior have been verified.
 
-| Language Group | Classification | Status |
-|---|---|---|
-| C | Core | Complete |
-| CSS | Core | Complete |
-| HTML | Core | Complete |
-| JavaScript/TypeScript | Core | Complete |
-| JSON | Core | Complete |
-| Lua | Core | Complete |
-| Markdown | Core | Complete |
-| PowerShell | Core | Complete |
-| Python | Core | Complete |
-| Rust | Core | Complete |
-| Shell | Core | Complete |
-| TOML | Core | Complete |
-| YAML | Core | Complete |
+### 3. Modular configuration
 
-### Baseline requirements
+Configuration responsibilities are separated into focused Lua modules.
 
-- C is classified as a core language group, not an additional integration.
-- CSS and HTML are core language groups, not optional integrations.
-- Rust is part of the core baseline.
-- TOML is part of the core baseline and must appear in the language index and supporting documentation.
-- The original 11-language implementation order remains unchanged.
-- TOML and C are additional completed core entries and do not alter the agreed implementation order of the original 11 language groups.
-
-The alphabetical presentation above is for documentation consistency. It does not redefine the historical implementation sequence.
+- `init.lua` coordinates startup.
+- `lua/config/` contains core Neovim configuration and shared behavior.
+- `lua/plugins/` contains plugin provisioning, initialization, and plugin-specific behavior.
+- `lua/langs/` contains project-owned language packs and language-specific extensions.
+- `lua/lsp/` contains server-specific configuration modules where appropriate.
 
-## Additional Integrations
+Modules should have clear responsibilities, avoid unnecessary coupling, and remain easy to inspect and validate.
 
-The following five integrations extend the configuration without changing the core language baseline.
+A module should not duplicate responsibilities already owned by another architectural layer.
 
-| Language / Integration | Classification | Status |
-|---|---|---|
-| C++ | Additional | Complete |
-| Docker | Additional | Complete |
-| Go | Additional | Complete |
-| MDX | Additional | Complete |
-| SQL | Additional | Complete |
+### 4. Predictable startup
 
-### Classification requirements
+The startup configuration should remain small and explicit.
 
-- C++ remains separate from C.
-- Reclassifying C as a core language does not automatically change the classification of C++.
-- MDX remains an additional integration alongside Markdown.
-- Go remains an additional integration and does not change the core language baseline.
-- Additional integrations retain their established implementation order and independent classification.
+The project uses direct `require()` calls in `init.lua` rather than a generic module loader. Required modules should load through an identifiable startup path, and failures should remain visible instead of being silently swallowed.
 
-## Future Language Support
+Lazy-loading is not introduced prematurely.
 
-The following languages are identified as potential future additions.
+The configuration retains explicit plugin provisioning and eager loading through Stage 15. Stage 16 is reserved for evaluating whether lazy-loading is justified by measured performance, implementation requirements, and verified behavior.
 
-| Language | Classification | Status |
-|---|---|---|
-| Java | Future | Planned |
-| Kotlin | Future | Planned |
-| Swift | Future | Planned |
-| Zig | Future | Planned |
+The presence of plugin modules or future performance plans does not imply that automatic lazy-loading is part of the current startup architecture.
 
-These languages are not part of the current Stage 13 implementation scope.
+### 5. Incremental development
 
-### Admission requirements
+The configuration is developed through an authoritative 31-stage roadmap maintained in:
 
-Each candidate requires a separate evaluation covering:
+`docs/architecture/roadmap.md`
 
-- Configuration ownership and modularity.
-- External executable dependencies.
-- Formatters and linters.
-- Language-server support.
-- Platform compatibility.
-- Runtime and tooling requirements.
-- Tree-sitter parser availability.
-- Validation and acceptance criteria.
+Each stage has a defined scope, implementation requirements, and validation expectations.
 
-Future language candidates must not be counted as implemented core language groups or additional integrations until their implementation is approved and validated.
+Work should remain within the active stage until its implementation and required checks are complete.
 
-## Scope
+A later stage must not be used to justify unrelated changes to an earlier one without a concrete architectural reason.
 
-Stage 13 covers the following responsibilities:
+Stage status must distinguish:
 
-- Maintain the established 13-language core baseline.
-- Maintain the 5 additional integrations separately from the core baseline.
-- Track future language candidates independently.
-- Preserve the agreed implementation order.
-- Document language servers, formatters, linters, parsers, schemas, and required external tools.
-- Keep language-specific configuration modular and independently maintainable.
-- Reuse the native LSP registry and activation architecture established in Stage 09.
-- Use Conform for approved formatting workflows.
-- Keep external executable installation and updates separate from Neovim plugin installation.
-- Validate language-specific workflows independently.
-- Maintain Markdown and MDX as distinct but related integrations.
-- Preserve the classification distinction between C and C++.
+- Planned work.
+- Implemented functionality.
+- Successful module loading.
+- Successful automated checks.
+- Behavioral or interactive acceptance.
+- Formal stage completion.
 
-## Completion Criteria
+An implemented feature is not automatically a completed stage.
 
-Stage 13 is considered complete when the following requirements are satisfied:
+### 6. External dependency separation
 
-- [x] All 13 core language groups are implemented.
-- [x] All 5 additional integrations are implemented.
-- [x] Each language or integration has clearly defined configuration and responsibility boundaries.
-- [x] Language-server configuration uses the established native LSP architecture where applicable.
-- [x] Formatting and linting responsibilities are explicitly defined and do not conflict.
-- [x] Required external tools are documented and available in the validation environment.
-- [x] Applicable parser, language-server, diagnostic, formatting, and other language-specific workflows are validated.
-- [x] Language-specific configuration passes syntax and formatting checks.
-- [x] The language index and supporting documentation reflect the actual implementation.
-- [x] The configuration avoids installing unrelated tools by default.
-- [x] Additional integrations remain separate from the core language baseline.
-- [x] Future language candidates remain outside the completed implementation count until formally admitted.
+Neovim plugins and external executables are separate dependency categories.
 
-## Implementation Boundaries
+Tools such as language servers, formatters, linters, debuggers, Git utilities, and compilers should be installed and managed outside Neovim's plugin manager unless a documented decision establishes otherwise.
 
-The following boundaries preserve the architecture and prevent unrelated stages from being reopened:
+The project does not adopt Mason as its default external-tool installation mechanism.
 
-- Stage 13 does not reopen the completed Stage 09 LSP foundation.
-- Stage 13 does not reopen Stage 10's completion and snippet implementation.
-- Language-specific lint integration may be implemented within an individual language pack. Every language does not need to use the same linting workflow.
-- Formatting remains manual by default. Do not introduce format-on-save or LSP formatting fallback without a separate architectural decision.
-- Do not introduce Mason or Neovim-side external tool installation.
-- Keep external executable installation and updates separate from Neovim plugin installation.
-- Changes to completion mappings or Blink configuration belong to Stage 10.
-- Additional integrations must not modify the core language baseline.
-- C is a core language group.
-- C++ remains an additional integration.
-- MDX remains an additional integration, not a core language group.
-- Zig, Kotlin, Swift, and Java remain future language candidates until separately approved and implemented.
+`vim.pack` manages Neovim plugins. It does not replace operating-system package management or the project's external dependency provisioning scripts.
 
-## Stage Closeout
+### 7. Explicit state changes
 
-**Stage 13 is complete.**
+Operations that change user state should be intentional and understandable.
 
-All 13 core language groups and all 5 additional integrations have been implemented and validated.
+Examples include Git hunk operations, project navigation, and session management.
 
-The four future language candidates are tracked separately and do not affect the completed status of Stage 13.
+Automatic behavior should be introduced only when its scope and consequences are justified.
 
----
+In particular, session saving and restoration should remain explicit. Automatic session reads and writes are disabled unless a future architectural decision establishes a different policy.
 
-# Stage 14 — Debugging (DAP)
+## Runtime Requirements
 
-<badge color="warning">In Progress</badge>
+- **Minimum supported version:** Neovim 0.12.0.
+- **Current compatibility baseline:** Neovim 0.12.
+- **Validated runtime:** Neovim 0.12.6 where applicable to recorded Windows testing.
+- **Future target:** Neovim 0.13, after compatibility has been tested.
 
-**Implementation status:** Core implementation complete; additional integrations and formal acceptance outstanding.
+The configuration should check the minimum version before loading version-dependent modules.
 
-## Objective
+Validation must use the supported baseline rather than assuming that behavior on a newer development build guarantees compatibility with the minimum version.
 
-Integrate the Debug Adapter Protocol (DAP) into the existing Neovim configuration for applicable languages and runtimes supported by Stage 13.
+Windows validation must not be presented as proof of Linux or macOS compatibility.
 
-The implementation must provide a modular debugging architecture without coupling debugger configuration to language-server configuration or introducing unnecessary dependencies.
+## Startup Architecture
 
-The implementation should support reusable shared debugging infrastructure while keeping language-specific launch and attach configurations independent.
+The top-level `init.lua` is the startup coordinator. It should perform only the work needed to establish a predictable configuration environment and load the required modules.
 
-## Selected Components
+The startup contract is:
 
-The following components have been selected and integrated into the current implementation.
+1. Resolve the configuration root.
+2. Add the configuration root to Neovim's runtime path where required.
+3. Check the minimum supported Neovim version.
+4. Load required core and feature modules directly.
+5. Allow required-module failures to remain visible.
 
-| Component | Responsibility | Status |
-|---|---|---|
-| `nvim-dap` | Core Debug Adapter Protocol client | Implemented |
-| `nvim-dap-ui` | Debugging interface | Implemented |
-| `nvim-nio` | Asynchronous dependency for DAP UI | Implemented |
-| `nvim-dap-virtual-text` | Inline variable and expression information | Implemented |
-| OSV | Debugging Lua code running inside Neovim | Implemented |
-| `lldb-dap` | Native C and C++ debugging adapter | Implemented |
-
-The selected plugins are managed through Neovim's native `vim.pack` workflow.
-
-External debugger executables remain independent dependencies. Plugin installation does not install or configure those executables automatically.
-
-## Current Architecture
-
-The DAP implementation separates shared debugging infrastructure, adapter registration, language-specific configurations, plugin initialization, and user-facing keymaps.
-
-### Configuration structure
-
-```text
-lua/
-├── config/
-│   ├── dap/
-│   │   ├── adapters.lua
-│   │   └── setup.lua
-│   │
-│   └── keymaps.lua
-│
-├── langs/
-│   ├── lua/
-│   │   └── dap.lua
-│   │
-│   └── c_cpp/
-│       └── dap.lua
-│
-└── plugins/
-    └── 31-dap.lua
-```
-
-### Module responsibilities
+The core configuration modules include:
 
 | Module | Responsibility |
 |---|---|
-| `lua/config/dap/adapters.lua` | Central debugger adapter definitions |
-| `lua/config/dap/setup.lua` | Shared DAP initialization, signs, UI, virtual text, listeners, and language configuration loading |
-| `lua/langs/lua/dap.lua` | Lua debugging configurations using OSV |
-| `lua/langs/c_cpp/dap.lua` | C and C++ launch configurations using LLDB |
-| `lua/plugins/31-dap.lua` | DAP plugin declarations and shared setup initialization |
-| `lua/config/keymaps.lua` | Centralized DAP keymaps |
+| `lua/config/options.lua` | Native Neovim options |
+| `lua/config/keymaps.lua` | Centralized user-facing key mappings |
+| `lua/config/autocmds.lua` | Autocommands and related lifecycle behavior |
 
-### Shared DAP infrastructure
+Feature-specific modules are integrated through the established startup and plugin configuration paths.
 
-The shared setup owns:
+The startup file should retain direct module loading. The project does not require a generic loader, a separate `lua/config/init.lua`, or a failure-isolating abstraction merely to load these modules.
 
-- DAP initialization.
-- Central adapter registration.
-- Breakpoint and execution signs.
-- Debugging highlight definitions.
-- DAP UI layout and display configuration.
-- Virtual-text configuration.
-- Session lifecycle listeners.
-- Language-specific DAP configuration loading.
+As additional stages are implemented, their integration should preserve this explicit startup contract.
 
-Language modules define their own configurations without duplicating shared adapter registration.
+## Configuration Boundaries
 
-### Adapter registration
+### `init.lua`
 
-The current adapter registry provides:
+Owns startup coordination, version validation, runtime-path setup, and direct module loading.
 
-- `lldb` for native C and C++ debugging.
-- `nlua` for Neovim Lua debugging through OSV.
+It should not become a general-purpose container for options, mappings, autocommands, or plugin implementation details.
 
-Additional adapters should be registered centrally rather than independently duplicated across language modules.
+### `lua/config/`
 
-### Centralized keymaps
+Owns core Neovim configuration and shared behavior.
 
-DAP keymaps are maintained in `lua/config/keymaps.lua` under the `<leader>d` namespace.
+Responsibilities include:
 
-The current mappings cover:
+- Native options.
+- Centralized user-facing mappings.
+- Autocommands and lifecycle behavior.
+- Shared LSP attachment behavior.
+- Language and feature activation settings.
+- Shared DAP initialization and adapter registration.
+- Other configuration-wide behavior that should not be owned by an individual plugin or language pack.
 
-- Breakpoint toggling.
-- Conditional breakpoints.
-- Clearing breakpoints.
-- Continue and run-to-cursor.
-- Execution stepping.
-- Pause and navigation.
-- Last configuration.
-- Disconnect and termination.
-- DAP REPL.
-- DAP UI.
-- Variable inspection.
-- Expression evaluation.
+Shared behavior should be implemented once where practical.
 
-Keymap registration is centralized so that debugging workflows remain discoverable and consistent.
+Plugin-specific modules should delegate to the appropriate configuration module rather than creating duplicate mapping or lifecycle definitions.
 
-## Language Coverage
+### `lua/plugins/`
 
-DAP support is evaluated against the established Stage 13 core baseline and additional integrations.
+Owns plugin provisioning, initialization, and plugin-specific behavior.
 
-The following table distinguishes implemented integrations from remaining candidates.
+The project uses Neovim's native `vim.pack` API.
 
-| Language / Integration | Debugger / Adapter | Classification | Status |
-|---|---|---|---|
-| C | LLDB (`lldb-dap`) | Core | Implemented and validated |
-| C++ | LLDB (`lldb-dap`) | Additional | Implemented and validated |
-| Lua inside Neovim | OSV | Core | Implemented and validated |
-| Lua standalone | EmmyLua DAP | Core | Planned |
-| Rust | LLDB / CodeLLDB | Core | Planned |
-| Python | `debugpy` | Core | Planned |
-| JavaScript/TypeScript | `vscode-js-debug` | Core | Planned |
-| PowerShell | PowerShell Editor Services | Core | Planned |
-| Shell / Bash | Bash Debug | Core | Planned |
-| Go | Delve | Additional | Planned |
+Plugin modules should have clear responsibilities. Multiple configuration files may be appropriate when they separate distinct features, but shared plugin setup should not be duplicated unnecessarily.
 
-This table identifies the intended debugger coverage. Planned integrations are not approved installations until their dependencies and implementation approach have been evaluated.
+Examples include:
 
-### Existing Lua debugging
+- **Gitsigns:** supplies Git change indicators and hunk-related workflows. Its buffer-local mappings are registered through the central keymap module.
+- **project.nvim:** supplies project root detection and project navigation.
+- **mini.nvim:** is installed once as a shared repository; individual Mini modules are configured according to their respective stages.
+- **mini.sessions:** provides explicit session save, restore, and delete workflows through the shared Mini installation.
+- **Snacks:** uses one shared setup path, with feature-specific configuration kept separate where appropriate.
+- **Snacks Picker and fzf-lua:** remain independent tools with their own configuration and mappings.
+- **nvim-lspconfig:** supplies maintained language-server definitions.
+- **lazydev.nvim:** provides Lua development context through its dedicated `lua/plugins/lazydev.lua` module.
+- **CodeCompanion:** provides AI-assisted development functionality through its dedicated plugin configuration.
+- **DAP plugins:** provide debugging capabilities through the shared DAP architecture and language-specific integrations.
 
-OSV is used to debug Lua code running inside Neovim.
+The presence of a Lua file under `lua/plugins/` is not, by itself, authorization to install its plugin.
 
-The current configurations support:
+Plugin modules should not imply that installing a plugin also installs its external executables, language servers, adapters, or other system dependencies.
 
-- Starting a debugging session for the current Neovim Lua workflow.
-- Attaching to an existing Neovim debugging session using the configured host and port.
+### `lua/langs/`
 
-OSV is not a standalone Lua interpreter debugger. Standalone Lua debugging remains a separate integration requiring evaluation of an appropriate adapter.
+Owns project-specific language packs and their language-specific configuration.
 
-### Existing C and C++ debugging
+The language-pack boundary separates language-specific declarations from shared LSP lifecycle behavior, plugin provisioning, and external dependency management.
 
-LLDB is used through `lldb-dap`.
+The current structure includes:
 
-The current launch configurations support:
+- Root-level language modules under `lua/langs/`.
+- Nested language-specific feature modules under directories such as `lua/langs/c/`, `lua/langs/cpp/`, `lua/langs/lua/`, `lua/langs/markdown/`, and `lua/langs/sql/`.
 
-- Selecting an existing executable.
-- Using the current working directory.
-- Stopping at program entry.
-- Passing command-line arguments through the DAP configuration.
-- Debugging C and C++ executables.
+Examples of root-level language modules include:
 
-Compilation remains a separate workflow. The debugger expects a compiled executable with suitable debug symbols.
+- `lua/langs/lua.lua`
+- `lua/langs/python.lua`
+- `lua/langs/rust.lua`
+- `lua/langs/typescript.lua`
+- `lua/langs/javascript.lua`
+- `lua/langs/powershell.lua`
 
-### Additional debugger evaluation
+Nested modules provide additional language-specific capabilities where required.
 
-Remaining debugger integrations must be selected according to:
+#### Language-pack discovery
 
-- External dependencies.
-- Maintenance status.
-- Platform compatibility.
-- Runtime support.
-- Adapter availability.
-- Integration complexity.
-- Debugging workflow requirements.
+`lua/langs/init.lua` is responsible for discovering and coordinating project-owned language packs.
 
-YAML, JSON, Markdown, TOML, HTML, CSS, Docker, SQL, and MDX do not automatically require dedicated DAP adapters.
+Discovery must be restricted to this repository's own `lua/langs/` directory.
 
-Debugging support should be introduced only where an actual runtime or executable debugging requirement exists.
+It must not treat arbitrary `langs/` modules elsewhere on Neovim's runtime path as project-owned packs.
 
-Future language candidates remain outside the current Stage 14 coverage. Their debugging requirements may be evaluated separately if they are admitted into the supported language baseline.
+Discovery should be deterministic so the registry processes packs in a predictable order.
 
-## Implemented Workflows
+The registry is responsible for coordinating declarations provided by discovered packs. It should distinguish configured servers from missing or unknown server configurations and avoid repeated setup effects when initialization is invoked more than once.
 
-The current implementation provides the following debugging capabilities:
+#### Language-pack contract
+
+A language pack declares the language-server names it supports and any server-specific configuration overrides required by the project.
+
+Language-specific extensions may also provide debugging, linting, formatting, or other capabilities when those features are admitted in their designated stages.
+
+The registry coordinates language-server configuration and activation.
+
+A language pack should remain focused on its language-specific requirements rather than independently reimplementing shared LSP lifecycle behavior.
+
+#### Lua language support
+
+The Lua language pack is maintained in:
+
+`lua/langs/lua.lua`
+
+LuaLS is an external language-server executable and must be available on `PATH`.
+
+Its installation and updates are managed outside Neovim's plugin manager.
+
+The LuaLS project-specific settings include:
+
+- LuaJIT runtime.
+- `vim` recognized as a global for diagnostics.
+- `workspace.checkThirdParty = false`.
+- Telemetry disabled.
+
+The language pack uses Neovim's native LSP configuration and activation interfaces.
+
+#### Lua development environment
+
+`lazydev.nvim` is the project's Lua development enhancement.
+
+Its implementation belongs exclusively to:
+
+`lua/plugins/lazydev.lua`
+
+Lazydev provides LuaLS with development context for Neovim APIs and installed plugin libraries.
+
+Its responsibilities include:
+
+- Improving LuaLS awareness of Neovim APIs.
+- Providing relevant Lua library definitions.
+- Discovering plugin libraries used by the configuration.
+- Improving completion, documentation, and type information while developing Lua modules.
+
+Lazydev does not install LuaLS, replace the Lua language pack, or independently activate the Lua language server.
+
+The project does not use `neodev.nvim` or `neoconf.nvim` as part of this architecture.
+
+LuaLS configuration and activation remain owned by the language-pack and native LSP architecture.
+
+#### Server-definition and activation boundary
+
+`nvim-lspconfig` provides maintained server definitions.
+
+Neovim's native `vim.lsp.config()` and `vim.lsp.enable()` APIs remain the interfaces used to configure and activate language servers.
+
+Language packs should apply only the overrides needed by this project.
+
+They must not independently duplicate maintained server defaults such as `cmd`, `filetypes`, or `root_markers` without a demonstrated need.
+
+This avoids unnecessary configuration drift and lets maintained server definitions provide their intended defaults.
+
+Overrides remain appropriate when the project has a specific requirement that those defaults do not satisfy.
+
+The legacy `require("lspconfig")` configuration interface is not part of this architecture.
+
+#### LSP lifecycle and keymaps
+
+Shared LSP attachment behavior remains configuration-owned.
+
+The configuration registers an `LspAttach` autocmd and delegates buffer-local mapping registration to `lua/config/keymaps.lua`.
+
+The `gd` and `gD` mappings remain buffer-local and are installed when an LSP client attaches to a buffer.
+
+Their responsibilities are:
+
+- `gd` — go to definition.
+- `gD` — go to declaration.
+
+Language packs should not independently register duplicate attachment autocmds or redefine these shared mappings.
+
+Automated tests should validate pack discovery, declarations, server configuration, and registry behavior.
+
+Interactive verification must separately confirm that the external language-server executable is available, that the server actually attaches to the intended buffers, and that expected language features work.
+
+The language-pack registry does not imply that completion, snippets, formatting, linting, debugging, Mason, or lazy-loading are automatically included in the LSP foundation.
+
+These remain separate decisions governed by the roadmap.
+
+### DAP Architecture
+
+Debug Adapter Protocol support is organized around shared configuration and language-specific extensions.
+
+The shared DAP configuration belongs under:
+
+`lua/config/dap/`
+
+Its responsibilities include:
 
 - Shared DAP initialization.
-- Central adapter registration.
-- Breakpoint management.
-- Conditional breakpoints.
-- Execution control and stepping.
-- Debug REPL access.
-- Variable inspection.
-- Expression evaluation.
-- Lua debugging through OSV.
-- C debugging through LLDB.
-- C++ debugging through LLDB.
-- DAP UI initialization and cleanup.
-- Centralized debugging keymaps.
+- Adapter registration.
+- Common setup behavior.
+- Shared debugging UI lifecycle and integration.
 
-The DAP UI opens during debugging initialization and closes when the debugging session terminates or exits, according to the configured lifecycle listeners.
+Language-specific debugging configuration belongs under:
 
-## Validation Results
+`lua/langs/`
 
-The current DAP implementation has passed all nine reported tests.
+Examples include:
 
-| Test | Result |
+- `lua/langs/lua/dap.lua`
+- `lua/langs/c/dap.lua`
+- `lua/langs/cpp/dap.lua`
+
+The shared configuration should not absorb language-specific adapter settings.
+
+Language packs should not independently duplicate common DAP initialization or adapter registration.
+
+DAP mappings remain centralized in `lua/config/keymaps.lua`.
+
+Debugging dependencies such as debug adapters, runtimes, compilers, and debugger executables are external dependencies unless explicitly documented otherwise.
+
+A configured adapter does not prove that its executable is installed or that an interactive debugging session works.
+
+DAP validation must distinguish configuration loading, adapter availability, successful attachment, and actual debugging behavior.
+
+## Git, Project Navigation, and Sessions
+
+These workflows have separate responsibilities and dependency boundaries.
+
+### Git integration
+
+Git is an external executable and a core dependency for Git-based workflows.
+
+Gitsigns integrates Git change information into Neovim and provides hunk-related actions.
+
+It does not install Git.
+
+User-facing Gitsigns mappings are registered centrally in `lua/config/keymaps.lua` and are buffer-local when Gitsigns attaches.
+
+The presence of Git and Gitsigns does not by itself prove that every Git workflow has been configured or tested.
+
+### Project root detection
+
+`project.nvim` provides project root detection and project navigation.
+
+Project detection can use Git-related markers and other configured root indicators.
+
+The plugin does not install Git or other external tools.
+
+Project root detection must remain distinct from automatic working-directory changes.
+
+The current configuration disables automatic directory changes, so identifying a project root does not imply that Neovim's working directory changes automatically.
+
+Project detection and navigation must be verified through the actual configured workflow.
+
+### Session management
+
+`mini.sessions` uses the existing shared `mini.nvim` installation.
+
+It does not require a second installation of the shared repository.
+
+The current configuration provides explicit session save, restore, and delete operations.
+
+Automatic session reads and writes are disabled.
+
+Session management is separate from project root detection and Git integration.
+
+A saved session does not guarantee that external tools are installed or that a language server will successfully attach when the session is restored.
+
+### Optional terminal integrations
+
+Lazygit is an optional external terminal application, not a Neovim plugin and not a core dependency.
+
+If a Lazygit mapping is provided, it must check whether the `lazygit` executable is available before attempting to launch it.
+
+If the executable is missing, the configuration should display a clear warning.
+
+Git and Neovim plugins must not be treated as installers for Lazygit.
+
+## Plugin Management
+
+The project uses Neovim's native `vim.pack` plugin manager.
+
+Plugin decisions follow these rules:
+
+- Prefer native functionality when it is sufficient.
+- Evaluate plugins individually and admit them explicitly.
+- Avoid duplicate installations of shared plugin repositories.
+- Keep plugin setup and external executable installation conceptually separate.
+- Preserve explicit plugin provisioning and initialization.
+- Avoid premature lazy-loading.
+- Document material architectural decisions and rejected alternatives when they affect future work.
+
+The project does not use `lazy.nvim` as its plugin manager.
+
+Plugin provisioning should remain identifiable in the relevant plugin modules.
+
+Plugin setup should occur through the established startup path, with initialization order respected where dependencies exist.
+
+The project should not introduce an additional generic plugin-management abstraction unless a concrete architectural requirement justifies it.
+
+## Keymap Policy
+
+User-facing mappings are centralized in `lua/config/keymaps.lua` wherever practical.
+
+Mappings should:
+
+- Have a clear purpose.
+- Include a meaningful `desc` where supported and appropriate.
+- Avoid conflicts with established native behavior.
+- Be validated against the intended mode and workflow.
+
+Plugin-specific actions may require plugin APIs, but their user-facing mappings should remain centralized where the design permits.
+
+Gitsigns mappings are buffer-local and registered when the plugin attaches to a buffer.
+
+Session mappings invoke explicit save, restore, and delete operations.
+
+Project navigation remains separate from fzf-lua's picker-resume workflow.
+
+Snacks Picker and fzf-lua configuration and mappings must remain independent.
+
+LSP mappings follow the same policy.
+
+The shared `LspAttach` handler requests buffer-local mappings from `lua/config/keymaps.lua` rather than defining separate copies in individual language packs.
+
+DAP mappings also follow the central mapping policy.
+
+Native functionality should not be redundantly redefined merely because it is available.
+
+## Dependency Policy
+
+Dependencies should be introduced only when required by the active stage.
+
+The project distinguishes between:
+
+1. Neovim itself.
+2. External executables and system tools.
+3. Neovim plugins.
+4. Language-server executables and parser dependencies.
+5. Debug adapters and their runtime dependencies.
+6. Optional integrations and providers.
+
+The dependency documentation should identify the purpose and installation expectations of relevant tools.
+
+Platform-specific setup instructions belong in the appropriate installation documentation or scripts.
+
+Installing a plugin must not be treated as equivalent to installing the external executable it depends on.
+
+Examples:
+
+- Git is installed and managed outside Neovim's plugin manager.
+- `fd` supports file discovery.
+- `rg` (ripgrep) supports content search.
+- `fzf` provides fuzzy selection for compatible workflows such as fzf-lua.
+- A compiler and the required Tree-sitter CLI support parser-related build workflows.
+- LuaLS is an external language-server executable.
+- Lazydev improves Lua development context; it does not install or manage LuaLS.
+- Debug adapters and their required runtimes are external dependencies unless explicitly documented otherwise.
+- Lazygit is an optional external terminal application.
+- `nvim-lspconfig` supplies maintained server definitions.
+- Neovim's native LSP APIs configure and activate servers.
+- Language packs declare supported servers and project-specific overrides.
+- Mason is not part of the default configuration.
+
+The Windows dependency setup scripts have a defined scope.
+
+Tools outside that scope must be installed and verified separately rather than assumed to be covered by a successful script run.
+
+The dependency inventory must distinguish required tools, optional tools, plugin dependencies, and platform-specific requirements.
+
+## Installation and Platform Boundaries
+
+Installation and dependency provisioning are separate from Neovim's runtime configuration architecture.
+
+The Windows installation and dependency procedures are maintained through the project's scripts and installation documentation.
+
+Installation scripts should validate prerequisites and existing configuration state before making changes.
+
+The installation process must not assume that installing the repository automatically installs every external tool required by every optional language or integration.
+
+Platform support must be established through actual installation and runtime validation.
+
+Windows validation does not establish Linux or macOS support.
+
+Documentation should clearly identify supported platforms, minimum versions, external prerequisites, and any remaining platform-specific limitations.
+
+## Validation
+
+Architecture changes must preserve the project's minimum supported version and explicit startup behavior.
+
+Validation should grow alongside implementation and may include:
+
+- Lua syntax checks.
+- Formatting checks.
+- Headless smoke tests for native configuration contracts.
+- Plugin configuration checks appropriate to the active stage.
+- Automated registry and module tests.
+- External executable availability checks.
+- Interactive verification for workflows that cannot be fully tested headlessly.
+- CI checks as the hardening stage establishes them.
+
+The repository uses:
+
+`scripts/check-syntax.lua`
+
+A passing syntax check does not prove that a mapping, plugin, language server, debugger, or interactive workflow behaves correctly.
+
+Tests must match the claim being made.
+
+For the language-pack registry, tests should verify that:
+
+- Discovery is restricted to the project-owned directory.
+- Pack declarations are processed deterministically.
+- Server-specific overrides are applied as intended.
+- Missing or unknown configurations are handled appropriately.
+- Repeated initialization does not duplicate setup effects.
+
+The existence of a server configuration does not prove that the external executable is available or that a server has attached to a buffer.
+
+These conditions require separate verification.
+
+Git workflows should be tested in a suitable repository.
+
+Project navigation should be tested against representative root markers, including the configured behavior when automatic directory changes are disabled.
+
+Session save and restore should be verified interactively, with explicit deletion tested carefully.
+
+Optional executable integrations should be tested both when the executable is available and when it is missing.
+
+DAP validation should distinguish configuration, adapter availability, successful attachment, and actual debugging behavior.
+
+Visual and interactive features must receive appropriate behavioral acceptance rather than being considered complete merely because their modules load.
+
+## Stage Boundaries and Roadmap
+
+The authoritative implementation sequence consists of 31 stages.
+
+Stage definitions, dependencies, scope, and status are maintained in:
+
+`docs/architecture/roadmap.md`
+
+The roadmap is the source of truth for stage status.
+
+The current project state distinguishes the following categories:
+
+| Stages | Current status |
 |---|---|
-| DAP modules load successfully | PASS |
-| LLDB adapter is detected | PASS |
-| DAP UI opens and closes | PASS |
-| DAP keymaps are registered | PASS |
-| Breakpoints work | PASS |
-| Lua OSV debugging works | PASS |
-| C debugging works | PASS |
-| C++ debugging works | PASS |
-| DAP UI closes after termination | PASS |
+| 01–03 | Complete |
+| 04 | In progress |
+| 05–09 | Complete |
+| 10 | Implementation complete; interactive verification outstanding |
+| 11 | Complete |
+| 12 | In progress; closeout outstanding |
+| 13 | Complete |
+| 14 | In progress |
+| 15 | Configuration implemented; formal acceptance pending |
+| 16 | Reserved; scope not yet established |
+| 17–20 | Implemented; behavioral/runtime acceptance outstanding |
+| 21–22 | Complete |
+| 23–26 | Implemented; behavioral/visual acceptance outstanding |
+| 27–28 | Complete |
+| 29–31 | Planned |
 
-**Validation result: 9/9 tests passed.**
+These statuses must be kept synchronized with the authoritative roadmap as implementation and validation progress.
 
-These results establish successful validation of the current implementation in the tested environment.
+### Stage 09: LSP and Lua Development
 
-They do not establish that all planned language integrations have been implemented, that all operating systems have been validated, or that Stage 14 is formally complete.
+Stage 09 establishes the LSP and language-development foundation.
 
-## Remaining Scope
+Its architecture includes:
 
-The following work remains before Stage 14 can close.
+- Native `vim.lsp.config()` and `vim.lsp.enable()` APIs.
+- Maintained server definitions from `nvim-lspconfig`.
+- Project-owned language-pack declarations.
+- Shared LSP attachment behavior.
+- Centralized buffer-local LSP mappings.
+- LuaLS configuration.
+- Lazydev integration through `lua/plugins/lazydev.lua`.
+- External language-server dependency management.
 
-### Language integrations
+Stage 09 is complete.
 
-- Implement and validate Rust debugging through LLDB.
-- Implement and validate Python debugging through `debugpy`.
-- Implement JavaScript and TypeScript debugging through `vscode-js-debug`.
-- Implement PowerShell debugging through PowerShell Editor Services.
-- Implement optional Go debugging through Delve.
-- Implement standalone Lua debugging through an appropriate EmmyLua DAP integration.
-- Implement Bash debugging through Bash Debug.
+Completion and snippets, formatting and linting, debugging, Mason, and lazy-loading changes remain separate roadmap decisions.
 
-### Dependency documentation
+### Stage 12: Git, Root, and Sessions
 
-- Document each selected debugger and its external executable requirements.
-- Document installation and verification procedures.
-- Identify platform-specific debugger requirements.
-- Document runtime and compiler compatibility.
-- Keep debugger installation separate from Neovim plugin installation.
+Stage 12 introduces Git integration, project root detection and navigation, and explicit session management.
 
-### Cross-platform validation
+Its implemented components include:
 
-- Validate supported workflows on Windows.
-- Validate supported workflows on Linux.
-- Validate supported workflows on macOS.
-- Document platform-specific limitations and unsupported combinations.
+- Gitsigns.
+- `project.nvim`.
+- `mini.sessions` through the shared `mini.nvim` installation.
+- Centralized mappings.
+- Explicit session operations.
+- Project detection without automatic working-directory changes.
 
-### Regression and acceptance
+Initial Git workflows, project navigation, session operations, and Neovim 0.12.6 smoke tests have been exercised.
 
-- Verify that existing DAP functionality remains intact as additional adapters are introduced.
-- Verify that DAP changes do not regress LSP, completion, formatting, or language-pack workflows.
-- Validate debugger launch and attach workflows where supported.
-- Verify breakpoint, stepping, variable inspection, and termination behavior.
-- Update DAP documentation and the project validation references.
-- Complete the remaining formal acceptance requirements.
+Stage 12 remains in progress until its closeout requirements are reconciled.
 
-## Implementation Boundaries
+These include documentation alignment, dependency records, keymap references, automated checks, remaining optional-tool verification, and investigation of outstanding headless project-detection warnings.
 
-The following boundaries preserve the architecture and prevent unrelated stages from being reopened:
+Implementation and initial verification do not by themselves establish formal stage completion.
 
-- Keep DAP configuration separate from LSP configuration.
-- Keep shared adapter registration centralized.
-- Keep language-specific debugger configurations under `lua/langs/`.
-- Do not assume that every supported language requires a debugger.
-- Do not introduce Mason or silent debugger installation.
-- Keep debugger executables separate from Neovim plugin installation.
-- Avoid unnecessary modifications to existing language packs.
-- Avoid introducing duplicate debugging interfaces.
-- Keep user-facing debugging keymaps centralized in `lua/config/keymaps.lua`.
-- Preserve the existing validated Lua, C, and C++ configurations.
-- Do not replace working debugger integrations without evidence that a change is necessary.
-- Plugin loading and adapter detection alone do not establish working debugging capabilities.
-- Validate actual debugging behavior rather than relying exclusively on configuration or registration checks.
-- Cross-platform support must be documented and tested rather than assumed.
+### Stage 13: Language Packs
 
-## Completion Criteria
+Stage 13 establishes the modular language-pack architecture and its language-specific integrations.
 
-Stage 14 must satisfy the following requirements before formal closeout.
+Its responsibilities include language-specific configuration, feature extensions, and separation of language concerns from shared configuration.
 
-### Architecture and configuration
+Stage 13 is complete.
 
-- [x] DAP architecture and ownership boundaries are established.
-- [x] Required core DAP plugins are selected and integrated.
-- [x] Shared DAP initialization is implemented.
-- [x] Adapter registration is centralized.
-- [x] Language-specific DAP configurations are modular.
-- [x] DAP keymaps are centralized.
-- [x] DAP UI and virtual-text configuration are implemented.
+### Stage 14: Debug Adapter Protocol
 
-### Current debugger integrations
+Stage 14 establishes the shared DAP architecture and language-specific debugging integrations.
 
-- [x] OSV integration is implemented for Neovim Lua debugging.
-- [x] LLDB integration is implemented for C debugging.
-- [x] LLDB integration is implemented for C++ debugging.
-- [x] Breakpoint management is functional.
-- [x] Debugging execution controls are implemented.
-- [x] DAP UI lifecycle cleanup is implemented.
-- [x] All nine reported DAP validation tests pass.
+Its implementation includes shared DAP initialization, adapter registration, language-specific configurations, centralized keymaps, and debugging UI lifecycle behavior.
 
-### Remaining integrations and acceptance
+Lua/OSV and C/C++ debugging integrations have been exercised.
 
-- [ ] Rust debugging is implemented and validated.
-- [ ] Python debugging is implemented and validated.
-- [ ] JavaScript and TypeScript debugging are implemented and validated.
-- [ ] PowerShell debugging is implemented and validated.
-- [ ] Go debugging is evaluated and implemented if retained in the accepted scope.
-- [ ] Standalone Lua debugging is implemented and validated.
-- [ ] Bash debugging is implemented and validated.
-- [ ] External debugger dependencies and installation procedures are documented.
-- [ ] Platform-specific requirements and limitations are documented.
-- [ ] Windows debugging workflows are validated.
-- [ ] Linux debugging workflows are validated.
-- [ ] macOS debugging workflows are validated.
-- [ ] Existing language workflows remain intact.
-- [ ] Applicable syntax, smoke, regression, and interactive tests pass.
-- [ ] DAP documentation and project references are complete.
+Stage 14 remains in progress while remaining language integrations, dependency documentation, cross-platform validation, and formal acceptance are outstanding.
 
-## Stage Closeout
+### Stage 15: CodeCompanion
 
-**Stage 14 remains in progress.**
+Stage 15 covers the CodeCompanion integration and its associated configuration.
 
-The shared DAP architecture and the current Lua, C, and C++ debugging workflows are implemented and validated.
+Its configuration implementation is complete, but formal acceptance remains pending.
 
-All nine reported DAP tests pass.
+### Stage 16: Performance and Loading Strategy
 
-The remaining language integrations, dependency documentation, cross-platform validation, and formal acceptance requirements must be completed before the stage can be marked complete.
+Stage 16 is reserved.
 
-Further implementation should extend the existing validated architecture rather than replace it.
+Its scope has not yet been established.
 
----
+Any future lazy-loading decision must be supported by measured startup performance, explicit architectural justification, and compatibility testing.
 
-# Stage 15 — Development Workflows
+It must not be treated as an existing feature or as a prerequisite for the earlier stages.
 
-<badge color="warning">Acceptance Pending</badge>
+### Stages 17–28
 
-**Implementation status:** Configuration work complete.
+These stages retain their individual definitions and validation requirements in the authoritative roadmap.
 
-## Objective
+Implementation status must not be confused with behavioral, runtime, or visual acceptance.
 
-Extend the configuration with optional development workflows while preserving modular plugin ownership, explicit dependencies, and native Neovim integration.
+Stages 17–20 and 23–26 have implementation in place but retain their respective acceptance requirements.
 
-This stage provides a dedicated location for development productivity integrations that complement the existing editing, LSP, completion, and formatting architecture.
+Stages 21–22 and 27–28 are complete.
 
-## Selected Integration
+### Stages 29–31
 
-| Plugin | Intended Role | Status |
-|---|---|---|
-| `codecompanion.nvim` | AI-assisted chat and inline editing | Configuration complete; acceptance pending |
+These stages remain planned.
 
-### CodeCompanion
+Their scope and implementation must follow the authoritative roadmap rather than being inferred from existing plugin files or documentation candidates.
 
-CodeCompanion provides AI-assisted development workflows through a local OpenAI-compatible server.
+Future-stage candidates must not be represented as installed, implemented, or validated capabilities.
 
-The integration must remain optional. It must not replace native editing, LSP, completion, or formatting capabilities.
+## Documentation and Architectural Consistency
 
-## Scope
+Architecture documentation should describe the implementation and its established boundaries rather than introduce new functionality by implication.
 
-Stage 15 covers the following responsibilities:
+The following documentation areas must remain consistent:
 
-- Configure CodeCompanion through its dedicated plugin module.
-- Keep provider and adapter configuration explicit.
-- Document local OpenAI-compatible server requirements.
-- Keep credentials and sensitive configuration out of the repository.
-- Define project-owned keymaps.
-- Preserve existing language and editing workflows.
-- Validate chat, inline editing, and provider connectivity.
+- `README.md` — project overview, installation entry points, and supported capabilities.
+- `docs/architecture/roadmap.md` — authoritative stage definitions and statuses.
+- `docs/architecture/dependencies.md` — external tools, plugin dependencies, and installation expectations.
+- `docs/architecture/win-install.md` — Windows installation and dependency procedures.
 
-## Implementation Boundaries
+The architecture document explains responsibilities and boundaries.
 
-- Do not introduce another AI plugin without an explicit architectural decision.
-- Do not make an external AI service mandatory for ordinary Neovim startup.
-- Keep local server configuration separate from plugin configuration where appropriate.
-- Avoid conflicts with existing keymap namespaces.
-- Keep external services and executables separate from Neovim plugin installation.
-- Successful plugin loading does not establish successful provider connectivity or working AI workflows.
+The roadmap establishes implementation order and status.
 
-## Completion Criteria
+The dependency documentation establishes external requirements.
 
-Stage 15 must satisfy the following requirements before formal closeout:
+The installation documentation establishes supported installation procedures.
 
-- [x] CodeCompanion configuration is implemented.
-- [ ] CodeCompanion loads through the normal configuration startup path.
-- [ ] Provider and adapter configuration is valid.
-- [ ] The local OpenAI-compatible server is reachable.
-- [ ] Chat workflows operate successfully.
-- [ ] Inline editing workflows operate successfully.
-- [ ] Project-owned mappings work without collisions.
-- [ ] Existing LSP, completion, formatting, and editing workflows remain intact.
-- [ ] External requirements and configuration instructions are documented.
-- [ ] Applicable syntax, smoke, and interactive tests pass.
+A capability should not be described as fully supported merely because its configuration module exists.
 
-## Stage Closeout
+Documentation updates and validation evidence are part of stage closeout where required.
 
-Stage 15 remains open until all defined acceptance criteria are satisfied.
+## Summary
 
-Configuration implementation is complete, but formal acceptance has not yet been granted.
+The architecture is intentionally explicit:
+
+- A small startup coordinator.
+- Direct module loading.
+- Focused configuration boundaries.
+- Native-first behavior.
+- Controlled plugin admission through `vim.pack`.
+- Eager loading until performance evaluation is justified.
+- Separately managed external tools.
+- Project-owned language packs.
+- Native LSP configuration and activation.
+- Lazydev as the Lua development enhancement.
+- Shared LSP and DAP lifecycle behavior.
+- Centralized user-facing mappings.
+- Intentional state changes.
+- Explicit session management.
+- Stage-based implementation and validation.
+- Documentation that distinguishes implementation from acceptance.
+
+The objective is not to reproduce another Neovim distribution's architecture.
+
+It is to maintain a minimal, understandable, reproducible Neovim configuration that can grow without losing predictability.
+
+> **Minimum installation. Compose the rest.**

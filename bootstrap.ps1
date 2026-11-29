@@ -42,17 +42,18 @@ $StagingDirectory = Join-Path $env:TEMP (
 )
 
 # Build the GitHub API URL safely.
-# Do not interpolate a variable immediately before a query-string delimiter.
 
 $ApiUrl = 'https://api.github.com/repos/{0}/{1}/contents/{2}?ref={3}' -f `
     $Owner, $Repository, $RemoteDirectory, $Branch
 
 $Headers = @{
-    Accept       = 'application/vnd.github+json'
-    'User-Agent' = 'nvim-config-windows-bootstrap'
+    Accept                  = 'application/vnd.github+json'
+    'X-GitHub-Api-Version' = '2022-11-28'
+    'User-Agent'            = 'nvim-config-windows-bootstrap'
 }
 
 # Track files downloaded during this run.
+
 $DownloadedFiles = [System.Collections.Generic.List[string]]::new()
 
 # ---------------------------------------------------------------------------
@@ -130,32 +131,52 @@ Write-Host ''
 Write-Host 'Retrieving Windows scripts from GitHub...' -ForegroundColor Cyan
 
 try {
-    # @() handles both single-item and multiple-item API responses.
-    $Files = @(
-        Invoke-RestMethod `
-            -Uri $ApiUrl `
-            -Headers $Headers `
-            -Method Get `
-            -ErrorAction Stop
-    )
+    # Assign directly to preserve the array returned by Invoke-RestMethod.
+    # Do not wrap this command in @(...), which can create a nested array
+    # when the response is already an array.
+
+    $Files = Invoke-RestMethod `
+        -Uri $ApiUrl `
+        -Headers $Headers `
+        -Method Get `
+        -ErrorAction Stop
 }
 catch {
     throw "Unable to retrieve the Windows scripts directory from GitHub. $($_.Exception.Message)"
+}
+
+# Normalize single-item responses without nesting existing arrays.
+
+if ($null -eq $Files) {
+    throw 'GitHub returned an empty Windows scripts directory.'
+}
+
+if ($Files -isnot [array]) {
+    $Files = @($Files)
 }
 
 if ($Files.Count -eq 0) {
     throw 'GitHub returned an empty Windows scripts directory.'
 }
 
+Write-Host "GitHub directory entries: $($Files.Count)" -ForegroundColor DarkGray
+
+# ---------------------------------------------------------------------------
+# Validate and download top-level PowerShell scripts
+# ---------------------------------------------------------------------------
+
 foreach ($File in $Files) {
 
     # Verify the API response has the properties we need.
-    if ($null -eq $File.PSObject.Properties['type'] -or
+
+    if ($null -eq $File -or
+        $null -eq $File.PSObject.Properties['type'] -or
         $null -eq $File.PSObject.Properties['name']) {
         throw 'GitHub returned an unexpected directory listing.'
     }
 
     # Download only top-level PowerShell files.
+
     if ($File.type -ne 'file' -or $File.name -notlike '*.ps1') {
         continue
     }
@@ -167,6 +188,7 @@ foreach ($File in $Files) {
     }
 
     # Prevent unexpected paths from escaping the staging directory.
+
     if ([System.IO.Path]::GetFileName($FileName) -ne $FileName -or
         $FileName -in @('.', '..')) {
         throw "Invalid script filename returned by GitHub: $FileName"
@@ -178,6 +200,7 @@ foreach ($File in $Files) {
     }
 
     # Accept only HTTPS downloads from GitHub's raw content host.
+
     $DownloadUri = $null
 
     if (-not [uri]::TryCreate(
@@ -237,6 +260,10 @@ if (-not (Test-Path -LiteralPath $StagedEntryPoint -PathType Leaf)) {
     throw 'The staged win-depend.ps1 file could not be found.'
 }
 
+if ((Get-Item -LiteralPath $StagedEntryPoint).Length -eq 0) {
+    throw 'The staged win-depend.ps1 file is empty.'
+}
+
 Write-Host ''
 Write-Host "Downloaded $($DownloadedFiles.Count) Windows scripts." `
     -ForegroundColor Green
@@ -256,7 +283,8 @@ New-Item `
     -Force |
     Out-Null
 
-# Replace the downloaded scripts only after all downloads have succeeded.
+# Replace downloaded scripts only after all downloads have succeeded.
+
 foreach ($FileName in $DownloadedFiles) {
 
     $Source = Join-Path $StagingDirectory $FileName
@@ -270,6 +298,7 @@ foreach ($FileName in $DownloadedFiles) {
 }
 
 # Remove obsolete top-level PowerShell scripts from previous downloads.
+
 $CurrentScripts = @(
     Get-ChildItem `
         -LiteralPath $TempDirectory `
@@ -285,6 +314,8 @@ foreach ($OldScript in $CurrentScripts) {
             -ErrorAction Stop
     }
 }
+
+# Verify the retained dependency entry point.
 
 $EntryPoint = Join-Path $TempDirectory 'win-depend.ps1'
 
@@ -353,4 +384,3 @@ if (Test-Path -LiteralPath $StagingDirectory) {
         -Force `
         -ErrorAction SilentlyContinue
 }
-
