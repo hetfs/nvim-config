@@ -1,4 +1,3 @@
- 
 -- DAP configuration.
 -- Configure debugger adapters, the debugging interface,
 -- visual indicators, virtual text, and automatic UI management.
@@ -159,10 +158,7 @@ function M.setup()
 
     display_callback = function(variable)
       if #variable.value > 30 then
-        return variable.name
-          .. " = "
-          .. string.sub(variable.value, 1, 27)
-          .. "..."
+        return variable.name .. " = " .. string.sub(variable.value, 1, 27) .. "..."
       end
 
       return variable.name .. " = " .. variable.value

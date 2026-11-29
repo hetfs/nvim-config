@@ -35,4 +35,3 @@ require("octo").setup({
     icons = false,
   },
 })
-

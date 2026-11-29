@@ -132,29 +132,16 @@ for _, client in ipairs(clients) do
 
     -- Allow the shared LspAttach and Rust-specific callbacks to run.
     vim.wait(5000, function()
-      return client.server_capabilities.documentFormattingProvider == false
-        and client.server_capabilities.documentRangeFormattingProvider == false
+      return client.server_capabilities.documentFormattingProvider == false and client.server_capabilities.documentRangeFormattingProvider == false
     end, 100)
 
-    print(
-      "Document formatting:",
-      client.server_capabilities.documentFormattingProvider
-    )
+    print("Document formatting:", client.server_capabilities.documentFormattingProvider)
 
-    print(
-      "Range formatting:",
-      client.server_capabilities.documentRangeFormattingProvider
-    )
+    print("Range formatting:", client.server_capabilities.documentRangeFormattingProvider)
 
-    assert(
-      client.server_capabilities.documentFormattingProvider == false,
-      "rust-analyzer document formatting should be disabled"
-    )
+    assert(client.server_capabilities.documentFormattingProvider == false, "rust-analyzer document formatting should be disabled")
 
-    assert(
-      client.server_capabilities.documentRangeFormattingProvider == false,
-      "rust-analyzer range formatting should be disabled"
-    )
+    assert(client.server_capabilities.documentRangeFormattingProvider == false, "rust-analyzer range formatting should be disabled")
   end
 end
 

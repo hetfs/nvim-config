@@ -100,10 +100,7 @@ end
 -- Configure a server when custom settings are provided.
 -- Enable it only when its executable is available.
 local function enable(server, config)
-  local executable = assert(
-    M.executables[server],
-    string.format("No executable declared for data server '%s'", server)
-  )
+  local executable = assert(M.executables[server], string.format("No executable declared for data server '%s'", server))
 
   if config then
     vim.lsp.config(server, config)
@@ -341,4 +338,3 @@ function M.setup()
 end
 
 return M
-

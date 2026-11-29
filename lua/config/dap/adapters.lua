@@ -46,4 +46,3 @@ M.nlua = function(callback, config)
 end
 
 return M
-

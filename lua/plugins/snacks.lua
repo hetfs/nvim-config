@@ -30,22 +30,14 @@ local function restore_session()
   local sessions = rawget(_G, "MiniSessions")
 
   if type(sessions) ~= "table" or type(sessions.select) ~= "function" then
-    vim.notify(
-      "mini.sessions is not configured or loaded",
-      vim.log.levels.WARN,
-      { title = "Snacks Dashboard" }
-    )
+    vim.notify("mini.sessions is not configured or loaded", vim.log.levels.WARN, { title = "Snacks Dashboard" })
     return
   end
 
   local ok, err = pcall(sessions.select, "read")
 
   if not ok then
-    vim.notify(
-      "Unable to open the session selector:\n" .. tostring(err),
-      vim.log.levels.ERROR,
-      { title = "Snacks Dashboard" }
-    )
+    vim.notify("Unable to open the session selector:\n" .. tostring(err), vim.log.levels.ERROR, { title = "Snacks Dashboard" })
   end
 end
 
@@ -206,17 +198,11 @@ snacks.setup({
           local available = width - vim.fn.strdisplaywidth(directory) - 2
 
           if available > 0 then
-            basename = vim.fn.strcharpart(
-              basename,
-              math.max(0, vim.fn.strchars(basename) - available)
-            )
+            basename = vim.fn.strcharpart(basename, math.max(0, vim.fn.strchars(basename) - available))
 
             filename = directory .. "/…" .. basename
           else
-            filename = vim.fn.strcharpart(
-              filename,
-              math.max(0, vim.fn.strchars(filename) - width)
-            )
+            filename = vim.fn.strcharpart(filename, math.max(0, vim.fn.strchars(filename) - width))
           end
         end
 
@@ -355,4 +341,3 @@ end, {
 vim.keymap.set("n", "<leader>fs", restore_session, {
   desc = "Restore session",
 })
-

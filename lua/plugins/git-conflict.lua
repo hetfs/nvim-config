@@ -1,5 +1,3 @@
-
-
 -- Stage 19: Git merge conflict resolution.
 -- Keep conflict handling separate from Gitsigns and Diffview.
 

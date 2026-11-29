@@ -16,9 +16,7 @@ vim.pack.add({
 require("powershell").setup({
   shell = "C:/Program Files/PowerShell/7/pwsh.exe",
 
-  bundle_path = vim.fn.expand(
-    "~/AppData/Local/Programs/PSES/PowerShellEditorServices"
-  ),
+  bundle_path = vim.fn.expand("~/AppData/Local/Programs/PSES/PowerShellEditorServices"),
 
   lsp_log_level = "Warning",
 
@@ -52,4 +50,3 @@ map("n", "<leader>pS", function()
 end, {
   desc = "PowerShell: Open vertical terminal",
 })
-

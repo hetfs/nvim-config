@@ -1,4 +1,3 @@
-
 local cmake = require("config.cmake")
 
 local temp = vim.fn.tempname()
@@ -26,15 +25,7 @@ local function write(path, content)
 end
 
 local function equal(actual, expected, label)
-  assert(
-    actual == expected,
-    string.format(
-      "%s: expected %s, got %s",
-      label,
-      vim.inspect(expected),
-      vim.inspect(actual)
-    )
-  )
+  assert(actual == expected, string.format("%s: expected %s, got %s", label, vim.inspect(expected), vim.inspect(actual)))
 end
 
 local function window_count()
@@ -166,16 +157,9 @@ local ok, err = xpcall(function()
   equal(#job_calls, 0, "Directory process count")
   equal(#notifications, 1, "Directory notification count")
 
-  assert(
-    notifications[1].message:match("Not an executable file"),
-    "Directory input was not rejected"
-  )
+  assert(notifications[1].message:match("Not an executable file"), "Directory input was not rejected")
 
-  equal(
-    window_count(),
-    initial_windows,
-    "Directory input window count"
-  )
+  equal(window_count(), initial_windows, "Directory input window count")
 
   print("PASS directory executable rejection")
 
@@ -185,16 +169,9 @@ local ok, err = xpcall(function()
   equal(#job_calls, 0, "Missing executable process count")
   equal(#notifications, 1, "Missing executable notification count")
 
-  assert(
-    notifications[1].message:match("Not an executable file"),
-    "Missing executable was not rejected"
-  )
+  assert(notifications[1].message:match("Not an executable file"), "Missing executable was not rejected")
 
-  equal(
-    window_count(),
-    initial_windows,
-    "Missing executable window count"
-  )
+  equal(window_count(), initial_windows, "Missing executable window count")
 
   print("PASS missing executable rejection")
 
@@ -204,35 +181,15 @@ local ok, err = xpcall(function()
   equal(#notifications, 0, "Successful run notification count")
   equal(#job_calls, 1, "Successful run process count")
 
-  equal(
-    #job_calls[1].command,
-    1,
-    "Executable argument count"
-  )
+  equal(#job_calls[1].command, 1, "Executable argument count")
 
-  equal(
-    job_calls[1].command[1],
-    executable,
-    "Resolved executable path"
-  )
+  equal(job_calls[1].command[1], executable, "Resolved executable path")
 
-  equal(
-    job_calls[1].options.cwd,
-    root,
-    "Executable working directory"
-  )
+  equal(job_calls[1].options.cwd, root, "Executable working directory")
 
-  equal(
-    job_calls[1].options.term,
-    true,
-    "Terminal execution option"
-  )
+  equal(job_calls[1].options.term, true, "Terminal execution option")
 
-  equal(
-    vim.api.nvim_get_current_win(),
-    terminal_win,
-    "Terminal window selection"
-  )
+  equal(vim.api.nvim_get_current_win(), terminal_win, "Terminal window selection")
 
   print("PASS relative executable path and terminal options")
 
@@ -247,32 +204,15 @@ local ok, err = xpcall(function()
   equal(#job_calls, 1, "Failed job process count")
   equal(#notifications, 1, "Failed job notification count")
 
-  assert(
-    notifications[1].message:match("^Failed to start:"),
-    "Failed job notification was not reported"
-  )
+  assert(notifications[1].message:match("^Failed to start:"), "Failed job notification was not reported")
 
-  equal(
-    notifications[1].level,
-    vim.log.levels.ERROR,
-    "Failed job notification level"
-  )
+  equal(notifications[1].level, vim.log.levels.ERROR, "Failed job notification level")
 
-  equal(
-    window_count(),
-    windows_before_failure,
-    "Failed job window cleanup"
-  )
+  equal(window_count(), windows_before_failure, "Failed job window cleanup")
 
-  assert(
-    terminal_win and not vim.api.nvim_win_is_valid(terminal_win),
-    "Failed job terminal window was not closed"
-  )
+  assert(terminal_win and not vim.api.nvim_win_is_valid(terminal_win), "Failed job terminal window was not closed")
 
-  assert(
-    terminal_buf and not vim.api.nvim_buf_is_valid(terminal_buf),
-    "Failed job terminal buffer was not deleted"
-  )
+  assert(terminal_buf and not vim.api.nvim_buf_is_valid(terminal_buf), "Failed job terminal buffer was not deleted")
 
   print("PASS zero job ID cleanup")
 
@@ -284,26 +224,13 @@ local ok, err = xpcall(function()
   equal(#job_calls, 1, "Negative job process count")
   equal(#notifications, 1, "Negative job notification count")
 
-  assert(
-    notifications[1].message:match("^Failed to start:"),
-    "Negative job notification was not reported"
-  )
+  assert(notifications[1].message:match("^Failed to start:"), "Negative job notification was not reported")
 
-  equal(
-    window_count(),
-    windows_before_negative,
-    "Negative job window cleanup"
-  )
+  equal(window_count(), windows_before_negative, "Negative job window cleanup")
 
-  assert(
-    terminal_win and not vim.api.nvim_win_is_valid(terminal_win),
-    "Negative job terminal window was not closed"
-  )
+  assert(terminal_win and not vim.api.nvim_win_is_valid(terminal_win), "Negative job terminal window was not closed")
 
-  assert(
-    terminal_buf and not vim.api.nvim_buf_is_valid(terminal_buf),
-    "Negative job terminal buffer was not deleted"
-  )
+  assert(terminal_buf and not vim.api.nvim_buf_is_valid(terminal_buf), "Negative job terminal buffer was not deleted")
 
   print("PASS negative job ID cleanup")
 end, debug.traceback)

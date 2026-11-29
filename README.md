@@ -34,11 +34,10 @@ The configuration uses Neovim's native `vim.pack` for plugin management rather t
 
 Neovim plugins do not automatically install these external executables. Install and manage them separately using the platform-specific dependency procedures.
 
-## Installation
+---
 
-`nvim-config` requires **Neovim 0.12.0 or later** and remains under active development.
+## Windows Installation
 
-### Windows
 
 Windows installation uses Neovim's standard configuration and runtime-data directories. Run the following commands in PowerShell 7.
 
@@ -101,7 +100,9 @@ nvim
 
 The first launch may take some time while Neovim initializes the configuration and provisions its plugins.
 
-### Linux
+---
+
+## Linux Installation
 
 Linux installation uses Neovim's standard configuration directory.
 
@@ -149,6 +150,8 @@ nvim
 
 Linux dependency provisioning documentation is coming soon. Until it is available, install the external tools required by the language packs and workflows you intend to use.
 
+---
+
 ### Installation notes
 
 - **Git is required** to clone the repository.
@@ -158,6 +161,8 @@ Linux dependency provisioning documentation is coming soon. Until it is availabl
 - Removing `.git` is optional. Keep it if you want to retain the original repository history and remote configuration.
 - The configuration requires **Neovim 0.12.0 or later**.
 - The first launch may take some time while Neovim initializes the configuration and provisions its plugins.
+
+---
 
 ## Language Support
 
@@ -218,8 +223,6 @@ The following languages are candidates for future implementation:
 - Swift
 - Zig
 
-These candidates are not implemented integrations and are excluded from the Stage 13 completion count.
-
 Each candidate requires an independent evaluation covering:
 
 - Language-server support.
@@ -245,22 +248,9 @@ The implementation follows these principles:
 - Keep formatting and diagnostics as separate workflows.
 - Manage external tools independently from Neovim plugins.
 - Validate actual language-server attachment, diagnostics, formatting, parser behavior, and interactive workflows.
-
-Stage 13 is complete for its defined scope. Future language candidates do not reopen or extend that acceptance.
+- The configuration follows a modular architecture that prioritizes native Neovim capabilities and explicit integration boundaries.
 
 </details>
-
-### Language documentation
-
-- JSON Support
-- jq Support
-- Python Support
-- TOML Support
-- YAML Support
-
-## Architecture and Design Principles
-
-The configuration follows a modular architecture that prioritizes native Neovim capabilities and explicit integration boundaries.
 
 <details>
 <summary><strong>Design principles</strong></summary>
@@ -291,6 +281,8 @@ Language-specific configuration lives under `lua/langs/`, while shared functiona
 The architecture avoids introducing duplicate frameworks for functionality already provided by Neovim or existing project modules.
 
 </details>
+
+---
 
 ## Core Workflows
 
@@ -410,6 +402,8 @@ The shared setup is responsible for:
 
 Language modules provide their own debugging configurations without duplicating shared adapter registration.
 
+---
+
 ### Implemented debugging workflows
 
 The current implementation supports:
@@ -430,6 +424,8 @@ The C and C++ launch configurations expect an already compiled executable with c
 
 OSV is specifically for Lua code running inside Neovim. It is not a standalone Lua interpreter debugger.
 
+---
+
 ### DAP validation results
 
 All nine reported DAP tests passed:
@@ -441,7 +437,7 @@ All nine reported DAP tests passed:
 | DAP UI opens and closes          | PASS   |
 | DAP keymaps are registered       | PASS   |
 | Breakpoints work                 | PASS   |
-| Lua OSV debugging works           | PASS   |
+| Lua OSV debugging works          | PASS   |
 | C debugging works                | PASS   |
 | C++ debugging works              | PASS   |
 | DAP UI closes after termination  | PASS   |
@@ -451,6 +447,8 @@ These results establish successful validation of the tested implementation. They
 See DAP Configuration for the architecture, plugin selection, debugger dependencies, implementation details, keymaps, and validation strategy.
 
 </details>
+
+---
 
 ## Roadmap and Project Status
 
@@ -571,6 +569,8 @@ A stage should only be marked complete when its defined requirements and accepta
 
 </details>
 
+---
+
 ## Validation
 
 Run validation commands from the repository root.
@@ -590,33 +590,6 @@ It exits with status `0` when all checked files compile successfully and a nonze
 
 </details>
 
-<details>
-<summary><strong>Run Lua lint</strong></summary>
-
-LuaCheck is optional. If installed, run the repository-wide check:
-
-```powershell
-$LuaFiles = Get-ChildItem -Path . -Recurse -Filter "*.lua" -File |
-    Where-Object {
-        $_.FullName -notmatch '[\\/](\.git|node_modules|vendor|build|dist)[\\/]'
-    } |
-    ForEach-Object {
-        $_.FullName
-    }
-
-luacheck `
-    --no-config `
-    --std luajit `
-    --globals vim Snacks `
-    --no-color `
-    $LuaFiles
-```
-
-This uses the LuaJIT standard because Neovim embeds LuaJIT.
-
-LuaCheck is a standalone repository check, not a Neovim startup dependency or diagnostics integration.
-
-</details>
 
 <details>
 <summary><strong>Run the smoke test</strong></summary>
@@ -636,8 +609,6 @@ The smoke test checks:
 - Configuration and workflow assertions implemented in the test suite.
 
 A passing smoke test does not establish that every workflow behaves correctly during interactive use. Test interactive behavior separately before accepting a stage.
-
-**Important:** Use the `-c "luafile scripts/smoke-tests/smoke.lua"` invocation shown above. Do not substitute `-l scripts/smoke.lua` for this smoke-test command. Startup behavior differs and can produce misleading option-check failures.
 
 </details>
 
@@ -680,28 +651,6 @@ External dependency checks alone do not prove that a parser is installed or high
 </details>
 
 <details>
-<summary><strong>Verify LSP</strong></summary>
-
-For LuaLS:
-
-```powershell
-Get-Command lua-language-server
-```
-
-Open a Lua file and verify that LuaLS attaches.
-
-Test:
-
-- Definition navigation.
-- Hover.
-- Diagnostics.
-- Buffer-local mapping behavior.
-
-A registered LSP configuration does not prove that the server started or attached successfully.
-
-</details>
-
-<details>
 <summary><strong>Verify data-pack executables</strong></summary>
 
 After running the relevant dependency installers, execute the following commands inside Neovim:
@@ -733,6 +682,16 @@ Check from PowerShell:
 ```powershell
 Get-Command lldb-dap
 lldb-dap --version
+```
+Check from Bash
+
+```bash
+if command -v lldb-dap >/dev/null 2>&1; then
+    echo "[OK] lldb-dap found: $(command -v lldb-dap)"
+    lldb-dap --version
+else
+    echo "[ERROR] lldb-dap is not installed or not in PATH."
+fi
 ```
 
 Inside Neovim, verify executable discovery:
@@ -805,6 +764,8 @@ Test new interactive workflows in a real Neovim session before marking their cor
 
 </details>
 
+---
+
 ## Plugin Policy
 
 A plugin is not accepted merely because it is popular or appears in another Neovim distribution.
@@ -827,16 +788,18 @@ Plugin installation, module activation, and feature configuration are explicit d
 
 Lazy-loading is deferred to its assigned roadmap stage and must be validated against the minimum supported Neovim version before adoption.
 
+---
+
 ## Documentation
 
 | Document | Purpose |
 | --- | --- |
-| Architecture | Configuration architecture and design boundaries |
+| [Architecture](docs/architecture/architecture.md) | Configuration architecture and design boundaries |
 | Dependencies | External dependency policy and setup |
 | Keymaps | Keymap reference |
 | Plugin Admission Policy | Plugin evaluation and acceptance |
 | Plugin Inventory | Plugin inventory |
-| Roadmap | Stage definitions, progress, and acceptance criteria |
+| [Roadmap](docs/architecture/roadmap.md) | Stage definitions, progress, and acceptance criteria |
 | Native Workflow Testing | Interactive workflow testing and diagnostics |
 | [Windows Installation](docs/architecture/win-install.md) | Windows installation and dependency provisioning |
 | DAP Configuration | Debug Adapter Protocol architecture, debugger integrations, dependencies, keymaps, and validation |
@@ -845,24 +808,10 @@ Linux dependency installation documentation is coming soon.
 
 Additional language-specific documentation is available in the Language Support section.
 
-## Contributing
 
-Contributions should respect the project's architecture, roadmap, plugin admission policy, and testing requirements.
+[Contribution Principles](Contributing.md)
 
-When contributing:
+This project is licensed under the MIT [LICENSE](LICENSE)
 
-- Keep changes focused.
-- Document relevant architectural decisions.
-- Follow existing module boundaries.
-- Evaluate native alternatives before introducing plugins.
-- Run appropriate automated checks.
-- Verify interactive behavior before marking a stage complete.
-- Preserve the distinction between implementation, configuration loading, and behavioral acceptance.
+*Copyright (c) 2023 HETFS LIMITED*
 
-Do not treat implementation, successful module loading, or mapping registration as proof of behavioral acceptance.
-
-## License
-
-This project is licensed under the MIT License.
-
-Copyright (c) 2025 HETFS LIMITED

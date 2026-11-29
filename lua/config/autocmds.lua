@@ -86,12 +86,7 @@ api.nvim_create_autocmd("BufReadPost", {
         local col = mark[2]
 
         -- Clamp the column to the target line's length.
-        local line_text = api.nvim_buf_get_lines(
-          buf,
-          line - 1,
-          line,
-          false
-        )[1] or ""
+        local line_text = api.nvim_buf_get_lines(buf, line - 1, line, false)[1] or ""
 
         col = math.min(col, #line_text)
 

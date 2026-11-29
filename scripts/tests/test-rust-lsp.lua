@@ -51,29 +51,16 @@ print("Root directory:", rust_client.config.root_dir)
 local actual_root = vim.fs.normalize(rust_client.config.root_dir or ""):lower()
 local expected_root = vim.fs.normalize(root):lower()
 
-assert(
-  actual_root == expected_root,
-  ("Expected root %s, got %s"):format(expected_root, actual_root)
-)
+assert(actual_root == expected_root, ("Expected root %s, got %s"):format(expected_root, actual_root))
 
 local formatting_disabled = vim.wait(5000, function()
-  return rust_client.server_capabilities.documentFormattingProvider == false
-    and rust_client.server_capabilities.documentRangeFormattingProvider == false
+  return rust_client.server_capabilities.documentFormattingProvider == false and rust_client.server_capabilities.documentRangeFormattingProvider == false
 end, 100)
 
-print(
-  "Document formatting:",
-  rust_client.server_capabilities.documentFormattingProvider
-)
+print("Document formatting:", rust_client.server_capabilities.documentFormattingProvider)
 
-print(
-  "Range formatting:",
-  rust_client.server_capabilities.documentRangeFormattingProvider
-)
+print("Range formatting:", rust_client.server_capabilities.documentRangeFormattingProvider)
 
-assert(
-  formatting_disabled,
-  "rust-analyzer document and range formatting should both be disabled"
-)
+assert(formatting_disabled, "rust-analyzer document and range formatting should both be disabled")
 
 print("PASS: rust-analyzer attached, resolved the Cargo root, and disabled LSP formatting")

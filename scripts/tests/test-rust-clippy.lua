@@ -35,10 +35,7 @@ local function run_tests()
 
   print("Clippy disabled:", default_command)
 
-  assert(
-    default_command == "check",
-    "Expected cargo check when Clippy is disabled"
-  )
+  assert(default_command == "check", "Expected cargo check when Clippy is disabled")
 
   -- Enable optional Clippy.
   tools.rust_clippy = true
@@ -48,10 +45,7 @@ local function run_tests()
 
   print("Clippy enabled:", clippy_command)
 
-  assert(
-    clippy_command == "clippy",
-    "Expected cargo clippy when Clippy is enabled"
-  )
+  assert(clippy_command == "clippy", "Expected cargo clippy when Clippy is enabled")
 
   -- Restore and verify the default behavior.
   tools.rust_clippy = false
@@ -61,10 +55,7 @@ local function run_tests()
 
   print("Default restored:", restored_command)
 
-  assert(
-    restored_command == "check",
-    "Expected cargo check after restoring the default"
-  )
+  assert(restored_command == "check", "Expected cargo check after restoring the default")
 end
 
 -- Restore the original in-memory setting, even if a test fails.

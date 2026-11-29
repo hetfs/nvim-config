@@ -1,4 +1,3 @@
-
 -- Stage 28: Ansible integration.
 -- Run Ansible playbooks and roles directly from Neovim.
 --

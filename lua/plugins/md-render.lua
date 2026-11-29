@@ -12,4 +12,3 @@ vim.pack.add({
     name = "md-render.nvim",
   },
 })
-

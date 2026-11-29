@@ -1,4 +1,3 @@
-
 -- On-demand Markdown table-of-contents generation.
 --
 -- Uses the current buffer, including unsaved changes.
@@ -138,9 +137,7 @@ local function process_result(bufnr, request_id, changedtick, endofline, temp_pa
   cleanup(temp_path)
 
   -- Ignore results belonging to an invalid or superseded buffer request.
-  if not vim.api.nvim_buf_is_valid(bufnr)
-    or not vim.api.nvim_buf_is_loaded(bufnr)
-  then
+  if not vim.api.nvim_buf_is_valid(bufnr) or not vim.api.nvim_buf_is_loaded(bufnr) then
     finish_request(bufnr, request_id)
     return
   end
@@ -152,10 +149,7 @@ local function process_result(bufnr, request_id, changedtick, endofline, temp_pa
   finish_request(bufnr, request_id)
 
   if vim.api.nvim_buf_get_changedtick(bufnr) ~= changedtick then
-    notify(
-      "Buffer changed during TOC generation. Run :MarkdownToc again.",
-      vim.log.levels.WARN
-    )
+    notify("Buffer changed during TOC generation. Run :MarkdownToc again.", vim.log.levels.WARN)
     return
   end
 
@@ -175,10 +169,7 @@ local function process_result(bufnr, request_id, changedtick, endofline, temp_pa
   end
 
   if not output then
-    notify(
-      "Could not read the generated TOC: " .. (read_error or "unknown error"),
-      vim.log.levels.ERROR
-    )
+    notify("Could not read the generated TOC: " .. (read_error or "unknown error"), vim.log.levels.ERROR)
     return
   end
 
@@ -194,20 +185,10 @@ local function process_result(bufnr, request_id, changedtick, endofline, temp_pa
     return
   end
 
-  local ok, update_error = pcall(
-    vim.api.nvim_buf_set_lines,
-    bufnr,
-    0,
-    -1,
-    false,
-    output
-  )
+  local ok, update_error = pcall(vim.api.nvim_buf_set_lines, bufnr, 0, -1, false, output)
 
   if not ok then
-    notify(
-      "Could not update the Markdown buffer: " .. tostring(update_error),
-      vim.log.levels.ERROR
-    )
+    notify("Could not update the Markdown buffer: " .. tostring(update_error), vim.log.levels.ERROR)
     return
   end
 
@@ -220,9 +201,7 @@ end
 function M.generate(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
 
-  if not vim.api.nvim_buf_is_valid(bufnr)
-    or not vim.api.nvim_buf_is_loaded(bufnr)
-  then
+  if not vim.api.nvim_buf_is_valid(bufnr) or not vim.api.nvim_buf_is_loaded(bufnr) then
     notify("The current buffer is not available.", vim.log.levels.WARN)
     return
   end
@@ -275,14 +254,7 @@ function M.generate(bufnr)
     text = true,
   }, function(result)
     vim.schedule(function()
-      process_result(
-        bufnr,
-        request_id,
-        changedtick,
-        endofline,
-        temp_path,
-        result
-      )
+      process_result(bufnr, request_id, changedtick, endofline, temp_path, result)
     end)
   end)
 
@@ -290,10 +262,7 @@ function M.generate(bufnr)
     finish_request(bufnr, request_id)
     cleanup(temp_path)
 
-    notify(
-      "Could not start markdown-toc: " .. tostring(process),
-      vim.log.levels.ERROR
-    )
+    notify("Could not start markdown-toc: " .. tostring(process), vim.log.levels.ERROR)
 
     return
   end
@@ -329,4 +298,3 @@ function M.setup()
 end
 
 return M
-

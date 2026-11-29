@@ -1,14 +1,8 @@
 local conform = require("conform")
 
-local formatter = assert(
-  conform.get_formatter_config("rustfmt"),
-  "Conform rustfmt configuration is missing"
-)
+local formatter = assert(conform.get_formatter_config("rustfmt"), "Conform rustfmt configuration is missing")
 
-assert(
-  formatter.options.default_edition == "2024",
-  "Expected Rust edition fallback to be 2024"
-)
+assert(formatter.options.default_edition == "2024", "Expected Rust edition fallback to be 2024")
 
 local root = vim.fn.tempname()
 local fallback_dir = vim.fn.tempname()
@@ -39,10 +33,7 @@ local function run_tests()
 
   print("Project formatter arguments:", vim.inspect(project_args))
 
-  assert(
-    vim.tbl_contains(project_args, "--edition=2021"),
-    "Explicit Cargo edition 2021 was not respected"
-  )
+  assert(vim.tbl_contains(project_args, "--edition=2021"), "Explicit Cargo edition 2021 was not respected")
 
   -- A directory outside the project tree must use the configured fallback.
   vim.fn.mkdir(fallback_dir, "p")
@@ -51,10 +42,7 @@ local function run_tests()
 
   print("Fallback formatter arguments:", vim.inspect(fallback_args))
 
-  assert(
-    vim.tbl_contains(fallback_args, "--edition=2024"),
-    "Expected default Rust edition 2024"
-  )
+  assert(vim.tbl_contains(fallback_args, "--edition=2024"), "Expected default Rust edition 2024")
 
   print("PASS: Rust formatter edition resolution works")
 end

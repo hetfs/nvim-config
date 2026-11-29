@@ -63,4 +63,3 @@ if failed > 0 then
 end
 
 print(string.format("Rust root-resolution tests passed: %d", #cases))
-

@@ -1,4 +1,3 @@
-
 -- Stage 29: ANSI terminal output highlighting.
 -- Conceal ANSI escape sequences and render their colors.
 --

@@ -13,10 +13,7 @@ function M.setup()
     local languages = {}
     local seen = {}
 
-    local queries = vim.api.nvim_get_runtime_file(
-      "queries/*/images.scm",
-      true
-    )
+    local queries = vim.api.nvim_get_runtime_file("queries/*/images.scm", true)
 
     for _, query in ipairs(queries) do
       local normalized = query:gsub("\\", "/")
@@ -35,4 +32,3 @@ function M.setup()
 end
 
 return M
-

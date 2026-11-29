@@ -85,4 +85,3 @@ vim.keymap.set("n", "<leader>ps", function()
 end, {
   desc = "Select project",
 })
-

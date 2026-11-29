@@ -25,10 +25,7 @@ local M = {
 }
 
 local function enable(server, config)
-  local executable = assert(
-    M.executables[server],
-    string.format("No executable configured for Docker server '%s'", server)
-  )
+  local executable = assert(M.executables[server], string.format("No executable configured for Docker server '%s'", server))
 
   -- Do not enable a server whose executable is unavailable.
   if vim.fn.executable(executable) ~= 1 then

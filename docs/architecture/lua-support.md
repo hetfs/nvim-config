@@ -120,6 +120,19 @@ LuaCheck remains an optional standalone CLI tool.
 
 It is not part of the LuaLS diagnostics workflow unless a separate integration and admission decision is made. Installing LuaCheck does not automatically enable editor diagnostics.
 
+LuaCheck is distributed through LuaRocks.
+Install LuaCheck
+If LuaRocks is available, run:
+
+```
+luarocks install luacheck
+
+luacheck --version
+
+```
+
+Then check:
+
 #### Validation
 
 Lua support validation covers:

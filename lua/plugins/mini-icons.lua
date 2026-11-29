@@ -25,4 +25,3 @@ require("mini.icons").setup({
     ["zsh.tmpl"] = { glyph = "", hl = "MiniIconsGrey" },
   },
 })
-

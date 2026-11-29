@@ -32,10 +32,7 @@ local function get_completion_icon(ctx)
         unknown = true,
       }
 
-      local icon, highlight = icons.get(
-        generic_types[item_type] and "os" or item_type,
-        generic_types[item_type] and "" or ctx.label
-      )
+      local icon, highlight = icons.get(generic_types[item_type] and "os" or item_type, generic_types[item_type] and "" or ctx.label)
 
       if icon then
         return icon, highlight

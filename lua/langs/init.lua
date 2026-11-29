@@ -1,4 +1,3 @@
- 
 -- Stage 09: Language-pack registry.
 -- Discover language packs from this configuration only.
 -- Stage 11: Aggregate metadata from enabled language packs.
@@ -20,10 +19,7 @@ local M = {}
 
 local source = debug.getinfo(1, "S").source
 
-assert(
-  source:sub(1, 1) == "@",
-  "Could not determine the language registry module path"
-)
+assert(source:sub(1, 1) == "@", "Could not determine the language registry module path")
 
 local module_path = vim.fn.resolve(source:sub(2))
 local config_root = vim.fn.fnamemodify(module_path, ":p:h:h:h")
@@ -38,15 +34,7 @@ end
 local function register_pack(modules, name, module)
   local existing = modules[name]
 
-  assert(
-    existing == nil,
-    string.format(
-      "Duplicate language-pack entry point '%s' (%s and %s)",
-      name,
-      existing or "",
-      module
-    )
-  )
+  assert(existing == nil, string.format("Duplicate language-pack entry point '%s' (%s and %s)", name, existing or "", module))
 
   modules[name] = module
 end
@@ -62,13 +50,8 @@ local function discover_packs()
       local pack_name = name:gsub("%.lua$", "")
 
       if pack_name ~= "init" then
-        register_pack(
-          modules,
-          pack_name,
-          "langs." .. pack_name
-        )
+        register_pack(modules, pack_name, "langs." .. pack_name)
       end
-
     elseif entry_type == "directory" then
       -- Layout: lua/langs/name/name.lua
       --
@@ -78,17 +61,10 @@ local function discover_packs()
       --
       -- Directories without a matching entry point are ignored.
       local directory = vim.fs.joinpath(langs_root, name)
-      local nested_entry = vim.fs.joinpath(
-        directory,
-        name .. ".lua"
-      )
+      local nested_entry = vim.fs.joinpath(directory, name .. ".lua")
 
       if vim.fn.filereadable(nested_entry) == 1 then
-        register_pack(
-          modules,
-          name,
-          "langs." .. name .. "." .. name
-        )
+        register_pack(modules, name, "langs." .. name .. "." .. name)
       end
     end
   end
@@ -106,15 +82,9 @@ end
 local function get_enabled_packs()
   local config = require("config.languages")
 
-  assert(
-    type(config) == "table",
-    "Language configuration must return a table"
-  )
+  assert(type(config) == "table", "Language configuration must return a table")
 
-  assert(
-    type(config.packs) == "table",
-    "Language configuration must define a 'packs' table"
-  )
+  assert(type(config.packs) == "table", "Language configuration must define a 'packs' table")
 
   local discovered, modules = discover_packs()
   local known = {}
@@ -125,26 +95,11 @@ local function get_enabled_packs()
 
   -- Validate activation entries, including disabled entries.
   for name, enabled in pairs(config.packs) do
-    assert(
-      type(name) == "string" and name ~= "",
-      "Language-pack configuration keys must be non-empty strings"
-    )
+    assert(type(name) == "string" and name ~= "", "Language-pack configuration keys must be non-empty strings")
 
-    assert(
-      type(enabled) == "boolean",
-      string.format(
-        "Language-pack configuration for '%s' must be boolean",
-        name
-      )
-    )
+    assert(type(enabled) == "boolean", string.format("Language-pack configuration for '%s' must be boolean", name))
 
-    assert(
-      known[name],
-      string.format(
-        "Unknown language pack '%s' in language configuration",
-        name
-      )
-    )
+    assert(known[name], string.format("Unknown language pack '%s' in language configuration", name))
   end
 
   local packs = {}
@@ -161,10 +116,7 @@ end
 
 -- Check whether a language pack is enabled.
 function M.is_enabled(name)
-  assert(
-    type(name) == "string" and name ~= "",
-    "Language-pack name must be a non-empty string"
-  )
+  assert(type(name) == "string" and name ~= "", "Language-pack name must be a non-empty string")
 
   local packs = get_enabled_packs()
 
@@ -185,22 +137,10 @@ function M.setup()
   for _, name in ipairs(packs) do
     local pack = require(modules[name])
 
-    assert(
-      type(pack) == "table",
-      string.format(
-        "Language pack '%s' must return a table",
-        modules[name]
-      )
-    )
+    assert(type(pack) == "table", string.format("Language pack '%s' must return a table", modules[name]))
 
     if pack.setup ~= nil then
-      assert(
-        type(pack.setup) == "function",
-        string.format(
-          "Language pack '%s': setup must be a function",
-          modules[name]
-        )
-      )
+      assert(type(pack.setup) == "function", string.format("Language pack '%s': setup must be a function", modules[name]))
 
       pack.setup()
     end
@@ -211,10 +151,7 @@ end
 -- Each key must have exactly one owning pack.
 -- Disabled packs do not contribute metadata.
 function M.collect(field)
-  assert(
-    type(field) == "string" and field ~= "",
-    "field must be a non-empty string"
-  )
+  assert(type(field) == "string" and field ~= "", "field must be a non-empty string")
 
   local merged = {}
   local packs, modules = get_enabled_packs()
@@ -222,44 +159,17 @@ function M.collect(field)
   for _, name in ipairs(packs) do
     local pack = require(modules[name])
 
-    assert(
-      type(pack) == "table",
-      string.format(
-        "Language pack '%s' must return a table",
-        modules[name]
-      )
-    )
+    assert(type(pack) == "table", string.format("Language pack '%s' must return a table", modules[name]))
 
     local metadata = pack[field]
 
     if metadata ~= nil then
-      assert(
-        type(metadata) == "table",
-        string.format(
-          "Language pack '%s': '%s' must be a table",
-          modules[name],
-          field
-        )
-      )
+      assert(type(metadata) == "table", string.format("Language pack '%s': '%s' must be a table", modules[name], field))
 
       for key, value in pairs(metadata) do
-        assert(
-          type(key) == "string" and key ~= "",
-          string.format(
-            "Language pack '%s': '%s' keys must be non-empty strings",
-            modules[name],
-            field
-          )
-        )
+        assert(type(key) == "string" and key ~= "", string.format("Language pack '%s': '%s' keys must be non-empty strings", modules[name], field))
 
-        assert(
-          rawget(merged, key) == nil,
-          string.format(
-            "Language packs define '%s' for '%s' more than once",
-            field,
-            key
-          )
-        )
+        assert(rawget(merged, key) == nil, string.format("Language packs define '%s' for '%s' more than once", field, key))
 
         merged[key] = value
       end

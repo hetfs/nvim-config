@@ -74,4 +74,3 @@ vim.keymap.set("n", "<leader>ze", "<cmd>TwilightEnable<cr>", {
 vim.keymap.set("n", "<leader>zd", "<cmd>TwilightDisable<cr>", {
   desc = "Disable Twilight",
 })
-

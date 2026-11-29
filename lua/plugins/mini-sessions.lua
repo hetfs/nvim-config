@@ -107,4 +107,3 @@ vim.keymap.set("n", "<leader>sd", "<cmd>SessionDelete<cr>", {
 vim.keymap.set("n", "<leader>sr", "<cmd>SessionRestart<cr>", {
   desc = "Restart with session",
 })
-

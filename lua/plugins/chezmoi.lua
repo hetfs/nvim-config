@@ -1,4 +1,3 @@
-
 -- Stage 30: Chezmoi dotfiles management.
 -- Edit, browse, and apply chezmoi-managed configuration files.
 --
@@ -86,11 +85,7 @@ require("chezmoi").setup({
 
 local function get_source_dir()
   if vim.fn.executable("chezmoi") ~= 1 then
-    vim.notify(
-      "chezmoi CLI was not found in Neovim's PATH",
-      vim.log.levels.WARN,
-      { title = "Chezmoi" }
-    )
+    vim.notify("chezmoi CLI was not found in Neovim's PATH", vim.log.levels.WARN, { title = "Chezmoi" })
     return nil
   end
 
@@ -100,22 +95,14 @@ local function get_source_dir()
   })
 
   if vim.v.shell_error ~= 0 or #output == 0 then
-    vim.notify(
-      "Failed to determine chezmoi source directory",
-      vim.log.levels.WARN,
-      { title = "Chezmoi" }
-    )
+    vim.notify("Failed to determine chezmoi source directory", vim.log.levels.WARN, { title = "Chezmoi" })
     return nil
   end
 
   local source_dir = vim.trim(table.concat(output, "\n"))
 
   if source_dir == "" then
-    vim.notify(
-      "chezmoi returned an empty source directory",
-      vim.log.levels.WARN,
-      { title = "Chezmoi" }
-    )
+    vim.notify("chezmoi returned an empty source directory", vim.log.levels.WARN, { title = "Chezmoi" })
     return nil
   end
 

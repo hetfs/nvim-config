@@ -13,4 +13,3 @@ vim.pack.add({
     version = vim.version.range("^20.0.0"),
   },
 })
-

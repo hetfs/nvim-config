@@ -1,4 +1,3 @@
- 
 -- C++ debugging configuration.
 -- The shared DAP setup owns adapter registration.
 --
@@ -24,11 +23,7 @@ function M.setup()
   -- ============================================================
 
   local function select_executable()
-    local path = vim.fn.input(
-      "C++ executable: ",
-      vim.fn.getcwd() .. "/",
-      "file"
-    )
+    local path = vim.fn.input("C++ executable: ", vim.fn.getcwd() .. "/", "file")
 
     if path == "" then
       return dap.ABORT

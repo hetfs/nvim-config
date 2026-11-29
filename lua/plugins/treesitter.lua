@@ -61,82 +61,38 @@ local parser_dependencies = langs.collect("parser_dependencies_by_filetype")
 
 -- Validate primary parser mappings.
 for filetype, parser in pairs(filetype_parsers) do
-  assert(
-    type(filetype) == "string" and filetype ~= "",
-    "Tree-sitter filetype mappings must use non-empty string keys"
-  )
+  assert(type(filetype) == "string" and filetype ~= "", "Tree-sitter filetype mappings must use non-empty string keys")
 
-  assert(
-    type(parser) == "string" and parser ~= "",
-    string.format(
-      "Tree-sitter parser mapping for '%s' must be a non-empty string",
-      tostring(filetype)
-    )
-  )
+  assert(type(parser) == "string" and parser ~= "", string.format("Tree-sitter parser mapping for '%s' must be a non-empty string", tostring(filetype)))
 end
 
 -- Validate additional parser dependencies.
 for filetype, dependencies in pairs(parser_dependencies) do
-  assert(
-    type(filetype) == "string" and filetype ~= "",
-    "Tree-sitter dependency mappings must use non-empty string keys"
-  )
+  assert(type(filetype) == "string" and filetype ~= "", "Tree-sitter dependency mappings must use non-empty string keys")
 
-  assert(
-    filetype_parsers[filetype] ~= nil,
-    string.format(
-      "Tree-sitter dependencies for '%s' require a primary parser mapping",
-      filetype
-    )
-  )
+  assert(filetype_parsers[filetype] ~= nil, string.format("Tree-sitter dependencies for '%s' require a primary parser mapping", filetype))
 
-  assert(
-    type(dependencies) == "table" and #dependencies > 0,
-    string.format(
-      "Tree-sitter dependencies for '%s' must be a non-empty list",
-      filetype
-    )
-  )
+  assert(type(dependencies) == "table" and #dependencies > 0, string.format("Tree-sitter dependencies for '%s' must be a non-empty list", filetype))
 
   local count = 0
 
   for index, parser in pairs(dependencies) do
     assert(
       type(index) == "number" and index >= 1 and math.floor(index) == index,
-      string.format(
-        "Tree-sitter dependencies for '%s' must use sequential numeric indices",
-        filetype
-      )
+      string.format("Tree-sitter dependencies for '%s' must use sequential numeric indices", filetype)
     )
 
     assert(
       type(parser) == "string" and parser ~= "",
-      string.format(
-        "Tree-sitter dependency at index %s for '%s' must be a non-empty string",
-        tostring(index),
-        filetype
-      )
+      string.format("Tree-sitter dependency at index %s for '%s' must be a non-empty string", tostring(index), filetype)
     )
 
-    assert(
-      parser ~= filetype_parsers[filetype],
-      string.format(
-        "Tree-sitter dependency '%s' for '%s' duplicates its primary parser",
-        parser,
-        filetype
-      )
-    )
+    assert(parser ~= filetype_parsers[filetype], string.format("Tree-sitter dependency '%s' for '%s' duplicates its primary parser", parser, filetype))
 
     count = count + 1
   end
 
-  assert(
-    count == #dependencies,
-    string.format(
-      "Tree-sitter dependencies for '%s' must not contain missing list entries",
-      filetype
-    )
-  )
+  assert(count == #dependencies, string.format("Tree-sitter dependencies for '%s' must not contain missing list entries", filetype))
 end
 
 -- Register parser mappings with Neovim's native Tree-sitter API.
@@ -180,11 +136,7 @@ local function start_highlighting(buf, parser)
   local ok, err = pcall(vim.treesitter.start, buf, parser)
 
   if not ok then
-    vim.notify(
-      string.format("Could not start Tree-sitter for '%s': %s", parser, err),
-      vim.log.levels.WARN,
-      { title = "Tree-sitter" }
-    )
+    vim.notify(string.format("Could not start Tree-sitter for '%s': %s", parser, err), vim.log.levels.WARN, { title = "Tree-sitter" })
   end
 end
 
@@ -213,10 +165,7 @@ local function wait_for_parser(parser, state)
       pending[parser] = nil
 
       vim.notify(
-        string.format(
-          "Installation of the '%s' parser did not complete within 5 minutes. Check :messages and the nvim-treesitter installation logs.",
-          parser
-        ),
+        string.format("Installation of the '%s' parser did not complete within 5 minutes. Check :messages and the nvim-treesitter installation logs.", parser),
         vim.log.levels.WARN,
         { title = "Tree-sitter" }
       )
@@ -265,11 +214,7 @@ local function ensure_parser(buf, parser, should_highlight)
   if not ok then
     pending[parser] = nil
 
-    vim.notify(
-      string.format("Could not install the '%s' parser: %s", parser, err),
-      vim.log.levels.ERROR,
-      { title = "Tree-sitter" }
-    )
+    vim.notify(string.format("Could not install the '%s' parser: %s", parser, err), vim.log.levels.ERROR, { title = "Tree-sitter" })
 
     return
   end
@@ -301,4 +246,3 @@ vim.api.nvim_create_autocmd("FileType", {
     end
   end,
 })
-

@@ -1,4 +1,3 @@
-
 -- Stage 14: Project-wide search and replace.
 -- Keep plugin installation and setup together.
 

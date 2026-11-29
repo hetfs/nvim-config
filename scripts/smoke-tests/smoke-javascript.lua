@@ -1,4 +1,3 @@
-
 -- Stage 13: JavaScript, JSX, TypeScript, and TSX smoke tests.
 --
 -- Usage:
@@ -11,31 +10,15 @@ local function check(condition, message)
 end
 
 local function check_equal(actual, expected, message)
-  check(
-    vim.deep_equal(actual, expected),
-    string.format(
-      "%s (expected %s, got %s)",
-      message,
-      vim.inspect(expected),
-      vim.inspect(actual)
-    )
-  )
+  check(vim.deep_equal(actual, expected), string.format("%s (expected %s, got %s)", message, vim.inspect(expected), vim.inspect(actual)))
 end
 
 local function check_formatter(formatters, filetype, expected)
-  check_equal(
-    formatters[filetype],
-    expected,
-    string.format("%s formatter configuration", filetype)
-  )
+  check_equal(formatters[filetype], expected, string.format("%s formatter configuration", filetype))
 end
 
 local function check_parser(parsers, filetype, expected)
-  check_equal(
-    parsers[filetype],
-    expected,
-    string.format("%s Tree-sitter parser configuration", filetype)
-  )
+  check_equal(parsers[filetype], expected, string.format("%s Tree-sitter parser configuration", filetype))
 end
 
 local function main()
@@ -43,15 +26,9 @@ local function main()
   local language_config = require("config.languages")
 
   -- Verify language-pack activation.
-  check(
-    language_config.packs.javascript == true,
-    "JavaScript language pack is enabled"
-  )
+  check(language_config.packs.javascript == true, "JavaScript language pack is enabled")
 
-  check(
-    language_config.packs.typescript == true,
-    "TypeScript language pack is enabled"
-  )
+  check(language_config.packs.typescript == true, "TypeScript language pack is enabled")
 
   check(langs.is_enabled("javascript"), "JavaScript pack is active")
   check(langs.is_enabled("typescript"), "TypeScript pack is active")

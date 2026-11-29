@@ -74,4 +74,3 @@ require("colorizer").setup({
     },
   },
 })
-
