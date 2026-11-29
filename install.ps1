@@ -6,6 +6,7 @@
 #
 # Existing directories are renamed, not copied.
 # Only one backup is retained for each directory.
+# Previous backups are preserved until the new installation succeeds.
 # Git metadata is removed before activation so the user can initialize
 # their own Git repository later.
 #
@@ -24,6 +25,14 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+# ---------------------------------------------------------------------------
+# PowerShell requirement.
+# ---------------------------------------------------------------------------
+
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    throw "PowerShell 7 or later is required. Current version: $($PSVersionTable.PSVersion)"
+}
 
 # ---------------------------------------------------------------------------
 # Installation paths.
@@ -45,8 +54,13 @@ $configBackup = Join-Path $root "nvim.bak"
 $data = Join-Path $root "nvim-data"
 $dataBackup = Join-Path $root "nvim-data.bak"
 
-# Unique staging directory; backup names remain fixed.
-$staging = Join-Path $root "nvim-install-$([guid]::NewGuid().ToString('N'))"
+$transactionId = [guid]::NewGuid().ToString("N")
+
+# Unique staging and backup holding directories.
+$staging = Join-Path $root "nvim-install-$transactionId"
+
+$configBackupPrevious = Join-Path $root "nvim.bak-$transactionId"
+$dataBackupPrevious = Join-Path $root "nvim-data.bak-$transactionId"
 
 $lockPath = Join-Path $root "nvim-install.lock"
 $lockStream = $null
@@ -87,23 +101,28 @@ function Invoke-NativeCommand {
     }
 }
 
-function Remove-ExistingBackup {
+function Remove-HeldBackup {
     param(
         [Parameter(Mandatory)]
         [string]$Path
     )
 
-    if (Test-Path -LiteralPath $Path) {
-        Write-Host "Removing previous backup: $Path"
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return
+    }
 
+    try {
         Remove-Item `
             -LiteralPath $Path `
             -Recurse `
             -Force
 
         if (Test-Path -LiteralPath $Path) {
-            throw "Could not remove previous backup: $Path"
+            Write-Warning "Previous backup could not be completely removed: $Path"
         }
+    }
+    catch {
+        Write-Warning "Previous backup could not be removed and was retained at '$Path': $($_.Exception.Message)"
     }
 }
 
@@ -156,21 +175,33 @@ try {
         throw "Neovim 0.12.0 or later is required. Detected: $installedVersion"
     }
 
-    if (Test-Path -LiteralPath $config -PathType Leaf) {
-        throw "The configuration path is a file, not a directory: $config"
+    # Validate all paths that may be moved.
+    $pathsToValidate = @(
+        $config,
+        $configBackup
+    )
+
+    if (-not $SkipRuntimeDataBackup) {
+        $pathsToValidate += @(
+            $data,
+            $dataBackup
+        )
     }
 
-    if (
-        -not $SkipRuntimeDataBackup -and
-        (Test-Path -LiteralPath $data -PathType Leaf)
-    ) {
-        throw "The runtime-data path is a file, not a directory: $data"
+    foreach ($path in $pathsToValidate) {
+        if (
+            (Test-Path -LiteralPath $path) -and
+            -not (Test-Path -LiteralPath $path -PathType Container)
+        ) {
+            throw "Expected a directory, but found another file-system object: $path"
+        }
     }
 
     if (Test-Path -LiteralPath $staging) {
         throw "Staging directory already exists: $staging"
     }
 
+    Write-Host "PowerShell version: $($PSVersionTable.PSVersion)"
     Write-Host "Repository: $Repository"
     Write-Host "Neovim version: $installedVersion"
     Write-Host "Install target: $config"
@@ -235,28 +266,49 @@ try {
     Write-Host "Git metadata removed."
 
     # -----------------------------------------------------------------------
-    # Step 3: Replace previous backups and rename existing directories.
+    # Step 3: Prepare backups and activate the new configuration.
     # -----------------------------------------------------------------------
 
     Write-Host "`n[3/4] Preparing backups..."
 
-    # Remove the previous configuration backup.
-    # This ensures only one nvim.bak is retained.
-    Remove-ExistingBackup -Path $configBackup
-
-    # Remove the previous runtime-data backup only when runtime-data
-    # backup is enabled.
-    if (-not $SkipRuntimeDataBackup) {
-        Remove-ExistingBackup -Path $dataBackup
-    }
+    $configBackupPreviousMoved = $false
+    $dataBackupPreviousMoved = $false
 
     $configMoved = $false
     $dataMoved = $false
     $newConfigActivated = $false
 
+    $installationCommitted = $false
+
     try {
 
-        # Required: rename the existing configuration.
+        # Preserve the previous configuration backup.
+        # It will only be deleted after successful activation.
+        if (Test-Path -LiteralPath $configBackup) {
+            Move-Item `
+                -LiteralPath $configBackup `
+                -Destination $configBackupPrevious
+
+            $configBackupPreviousMoved = $true
+
+            Write-Host "Previous configuration backup preserved temporarily."
+        }
+
+        # Preserve the previous runtime-data backup when enabled.
+        if (
+            -not $SkipRuntimeDataBackup -and
+            (Test-Path -LiteralPath $dataBackup)
+        ) {
+            Move-Item `
+                -LiteralPath $dataBackup `
+                -Destination $dataBackupPrevious
+
+            $dataBackupPreviousMoved = $true
+
+            Write-Host "Previous runtime-data backup preserved temporarily."
+        }
+
+        # Rename the existing configuration.
         if (Test-Path -LiteralPath $config -PathType Container) {
             Move-Item `
                 -LiteralPath $config `
@@ -269,7 +321,7 @@ try {
             Write-Host "  -> $configBackup"
         }
 
-        # Optional but recommended: rename runtime data.
+        # Rename existing runtime data when backup is enabled.
         if (
             -not $SkipRuntimeDataBackup -and
             (Test-Path -LiteralPath $data -PathType Container)
@@ -301,14 +353,16 @@ try {
             throw "Git metadata unexpectedly exists in the installed configuration."
         }
 
+        # The new installation is now committed.
+        $installationCommitted = $true
+
     }
     catch {
         $installationError = $_
 
         Write-Warning "Installation failed. Attempting to restore the previous directories."
 
-        # Move the failed installation back to staging so it can be
-        # cleaned up by the outer finally block.
+        # Move the failed installation back to staging.
         if (
             $newConfigActivated -and
             (Test-Path -LiteralPath $config)
@@ -317,27 +371,11 @@ try {
                 Move-Item `
                     -LiteralPath $config `
                     -Destination $staging
+
+                Write-Host "Failed installation moved out of the target."
             }
             catch {
-                Write-Warning "Could not move the failed installation out of the target: $($_.Exception.Message)"
-            }
-        }
-
-        # Restore the previous configuration.
-        if (
-            $configMoved -and
-            (Test-Path -LiteralPath $configBackup) -and
-            -not (Test-Path -LiteralPath $config)
-        ) {
-            try {
-                Move-Item `
-                    -LiteralPath $configBackup `
-                    -Destination $config
-
-                Write-Host "Previous configuration restored."
-            }
-            catch {
-                Write-Warning "Could not restore the previous configuration: $($_.Exception.Message)"
+                Write-Warning "Could not move the failed installation out of '$config': $($_.Exception.Message)"
             }
         }
 
@@ -355,11 +393,88 @@ try {
                 Write-Host "Previous runtime data restored."
             }
             catch {
-                Write-Warning "Could not restore previous runtime data: $($_.Exception.Message)"
+                Write-Warning "Could not restore runtime data from '$dataBackup': $($_.Exception.Message)"
+            }
+        }
+
+        # Restore previous configuration.
+        if (
+            $configMoved -and
+            (Test-Path -LiteralPath $configBackup) -and
+            -not (Test-Path -LiteralPath $config)
+        ) {
+            try {
+                Move-Item `
+                    -LiteralPath $configBackup `
+                    -Destination $config
+
+                Write-Host "Previous configuration restored."
+            }
+            catch {
+                Write-Warning "Could not restore configuration from '$configBackup': $($_.Exception.Message)"
+            }
+        }
+
+        # Restore the older runtime-data backup.
+        if ($dataBackupPreviousMoved) {
+            if (
+                (Test-Path -LiteralPath $dataBackupPrevious) -and
+                -not (Test-Path -LiteralPath $dataBackup)
+            ) {
+                try {
+                    Move-Item `
+                        -LiteralPath $dataBackupPrevious `
+                        -Destination $dataBackup
+
+                    Write-Host "Previous runtime-data backup restored."
+                }
+                catch {
+                    Write-Warning "Could not restore the previous runtime-data backup. It remains at '$dataBackupPrevious': $($_.Exception.Message)"
+                }
+            }
+            elseif (Test-Path -LiteralPath $dataBackupPrevious) {
+                Write-Warning "Previous runtime-data backup was preserved at: $dataBackupPrevious"
+            }
+        }
+
+        # Restore the older configuration backup.
+        if ($configBackupPreviousMoved) {
+            if (
+                (Test-Path -LiteralPath $configBackupPrevious) -and
+                -not (Test-Path -LiteralPath $configBackup)
+            ) {
+                try {
+                    Move-Item `
+                        -LiteralPath $configBackupPrevious `
+                        -Destination $configBackup
+
+                    Write-Host "Previous configuration backup restored."
+                }
+                catch {
+                    Write-Warning "Could not restore the previous configuration backup. It remains at '$configBackupPrevious': $($_.Exception.Message)"
+                }
+            }
+            elseif (Test-Path -LiteralPath $configBackupPrevious) {
+                Write-Warning "Previous configuration backup was preserved at: $configBackupPrevious"
             }
         }
 
         throw $installationError
+    }
+
+    # -----------------------------------------------------------------------
+    # Installation committed.
+    # Previous backups can now be discarded.
+    # -----------------------------------------------------------------------
+
+    if ($installationCommitted) {
+        if ($configBackupPreviousMoved) {
+            Remove-HeldBackup -Path $configBackupPrevious
+        }
+
+        if ($dataBackupPreviousMoved) {
+            Remove-HeldBackup -Path $dataBackupPrevious
+        }
     }
 
     # -----------------------------------------------------------------------

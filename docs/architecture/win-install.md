@@ -1,133 +1,224 @@
- # Windows Installation
+# Windows Installation
 
-`nvim-config` requires **Neovim 0.12.0 or later**. The project is under active development.
+`nvim-config` requires **Neovim 0.12.0 or later** and is under active development.
 
-## Windows
+Windows installation uses PowerShell 7, Git, and Neovim's standard Windows configuration and runtime-data directories.
 
-The installation uses PowerShell, Git, and Neovim's standard Windows configuration and data directories.
+## Requirements
 
-### 1. Install Windows dependencies
+- Windows 10 or later.
+- PowerShell 7 or later.
+- Git.
+- An internet connection.
 
-The repository contains the configuration installer and the Windows dependency scripts.
+## 1. Install Windows Dependencies
 
-Run windows depenceis
+Open PowerShell 7 and run the following commands to download and execute the bootstrap script directly from GitHub:
 
-### 2. Clone the repository
+```powershell
+$BootstrapUrl = 'https://raw.githubusercontent.com/hetfs/nvim-config/main/bootstrap.ps1'
+$BootstrapPath = Join-Path $env:TEMP 'nvim-config-bootstrap.ps1'
 
-The repository provides a Windows dependency orchestrator:
+Invoke-WebRequest -Uri $BootstrapUrl -OutFile $BootstrapPath
+Unblock-File -LiteralPath $BootstrapPath
+
+& $BootstrapPath
+```
+
+The bootstrap downloads the top-level PowerShell scripts from:
+
+```text
+scripts/windows/
+```
+
+It then executes the dependency orchestrator:
 
 ```text
 scripts/windows/win-depend.ps1
 ```
 
-It provisions the Windows tools and development dependencies used by the configuration, including Neovim-related tools, language tooling, formatters, linters, and supporting utilities.
+The dependency scripts provision the Windows tools and development dependencies used by the configuration, including language tooling, formatters, linters, compilers, and supporting utilities.
 
+Downloaded scripts are retained in:
 
-The configuration installer is located at the repository root:
+```powershell
+$env:TEMP\nvim-config-windows
+```
 
+This allows individual dependency scripts to be run again without downloading them separately.
 
-Review the script before running it:
+**Note:** The dependency bootstrap does not install Git. Git is required for the configuration installation in the next steps.
+
+## 2. Install Standalone Language-Specific Tools
+
+Language-specific installers can also be executed independently. This is useful when you want to install, update, or rerun the tools for a particular language without running the complete dependency orchestrator.
+
+Open PowerShell 7 and navigate to the downloaded scripts directory:
+
+```powershell
+Set-Location (Join-Path $env:TEMP 'nvim-config-windows')
+```
+
+The available standalone installers include:
+
+| Script | Purpose |
+| --- | --- |
+| `c_cpp.ps1` | C and C++ development tools |
+| `go.ps1` | Go development tools |
+| `jq-lsp.ps1` | jq language-server tooling |
+| `json.ps1` | JSON development tools |
+| `lua54-install.ps1` | Lua 5.4 |
+| `luarocks.ps1` | LuaRocks |
+| `markdown-deps.ps1` | Markdown dependencies |
+| `mdx.ps1` | Markdown-related tooling |
+| `powershell.ps1` | PowerShell development tools |
+| `python.ps1` | Python development tools |
+| `rust.ps1` | Rust development tools |
+| `sql-tools.ps1` | SQL development tools |
+| `toml.ps1` | TOML development tools |
+| `yaml.ps1` | YAML development tools |
+
+Run the installer corresponding to the language or tools you need.
+
+For example, install Rust development tools:
+
+```powershell
+.\rust.ps1
+```
+
+Install C and C++ development tools:
+
+```powershell
+.\c_cpp.ps1
+```
+
+Install Python development tools:
+
+```powershell
+.\python.ps1
+```
+
+**Notes:**
+
+- Run standalone installers from PowerShell 7 or later.
+- Some installers require additional system components, such as compilers, SDKs, or external development tools.
+- Each installer manages its own dependencies and installation checks.
+- Running an individual installer does not rerun the complete dependency orchestrator.
+- The scripts are retained in the temporary directory and can be executed again when needed.
+
+The complete dependency setup remains available through `win-depend.ps1`.
+
+## 3. Obtain the Configuration Installer
+
+Clone the repository into a working directory:
+
+```powershell
+git clone https://github.com/hetfs/nvim-config.git
+Set-Location .\nvim-config
+```
+
+The repository contains the configuration installer:
+
+```text
+install.ps1
+```
+
+Review the installer before running it:
 
 ```powershell
 Get-Content -LiteralPath .\install.ps1
 ```
 
-The installer supports the following options:
+The installer requires PowerShell 7 or later, Git, and Neovim 0.12.0 or later.
 
-| Parameter | Purpose |
-| --- | --- |
-| `-Repository` | Selects the Git repository to install. Defaults to `https://github.com/hetfs/nvim-config.git`. |
-| `-SkipRuntimeDataBackup` | Skips the optional runtime-data backup. |
+## 4. Install the Configuration
 
-### 5. Install the configuration
-
-Run the installer from the repository root:
+From the repository root, run:
 
 ```powershell
 .\install.ps1
 ```
 
-
-The default installation targets:
+The installer clones the configured repository into a staging directory, validates the configuration, removes Git metadata, and activates it under:
 
 ```text
 %LOCALAPPDATA%\nvim
 ```
 
-The installer uses the repository URL configured by its `Repository` parameter. The default is:
+The default repository is:
 
 ```text
 https://github.com/hetfs/nvim-config.git
 ```
-### 6. Understand the installation and backup locations
 
-The default installation uses these locations:
+The installer uses this repository by default, so no additional parameters are required for a standard installation.
+
+## 5. Installation and Backup Locations
+
+The installer uses the following directories:
 
 | Path | Purpose |
 | --- | --- |
 | `%LOCALAPPDATA%\nvim` | Active Neovim configuration |
-| `%LOCALAPPDATA%\nvim.bak` | Previous Neovim configuration |
+| `%LOCALAPPDATA%\nvim.bak` | Previous configuration |
 | `%LOCALAPPDATA%\nvim-data` | Active Neovim runtime data |
 | `%LOCALAPPDATA%\nvim-data.bak` | Previous runtime-data directory |
 
-The configuration backup is created by moving the existing configuration directory:
+Existing configuration and runtime-data directories are **renamed rather than copied**. The installer retains one backup of each.
 
-```powershell
-Move-Item $env:LOCALAPPDATA\nvim $env:LOCALAPPDATA\nvim.bak
-```
+Previous backups are preserved during installation and discarded only after the new configuration has been successfully activated.
 
-This is a rename/move operation, not a timestamped copy.
-
-Runtime-data backup is optional. When enabled, the existing runtime-data directory is moved to its backup location. The installer does not need to copy the entire runtime-data directory to preserve it.
-
-Runtime data can contain plugin files, caches, logs, swap files, undo history, and other Neovim state.
+Neovim runtime data may contain plugin files, caches, logs, swap files, undo history, and other application state.
 
 **Backup precautions:**
 
-- Make sure the backup destination is available before installation.
-- Do not delete an existing backup unless you have decided that it is no longer needed.
-- Keep important personal files backed up independently.
+- Back up important personal files independently before installation.
+- Do not manually remove backup directories unless you no longer need their contents.
+- If installation fails, review the reported paths and recovery information before attempting another installation.
 
-### 7. Skip runtime-data backup (optional)
+## 6. Optional Installation Parameters
 
-If you do not want the installer to move the existing runtime-data directory, use:
+### Skip runtime-data backup
+
+To leave the existing runtime-data directory untouched, use:
 
 ```powershell
 .\install.ps1 -SkipRuntimeDataBackup
 ```
 
-This option skips the runtime-data backup operation. It does not disable the configuration backup.
+This option skips runtime-data backup handling. It does **not** disable the configuration backup.
 
-Use it only when you intentionally do not need to preserve the existing runtime data.
-
-### 8. Use a different repository (optional)
+### Use a different repository
 
 The installer accepts a custom Git repository URL:
 
 ```powershell
-.\install.ps1 -Repository "https://github.com/hetfs/nvim-config.git"
+.\install.ps1 -Repository 'https://github.com/hetfs/nvim-config.git'
 ```
 
-The default repository is already the project's official repository, so this parameter is normally unnecessary.
+The official repository is used by default, so this parameter is normally unnecessary.
 
-### 9. Start Neovim
+## 7. Start Neovim
 
-After installation, launch Neovim:
+After successful installation, launch Neovim:
 
 ```powershell
 nvim
 ```
 
-## Current limitations
+## Current Limitations
 
 - Windows is the currently documented installation platform.
-- The Windows dependency orchestrator provisions the tools defined by `scripts/windows/win-depend.ps1`.
-- The configuration installer requires PowerShell 7, Git, and Neovim 0.12.0 or later.
-- The installer does not run a local Neovim smoke test; CI handles automated validation.
-- The installer moves existing configuration and, optionally, runtime data to their backup locations.
+- The dependency bootstrap provisions tools defined by the Windows dependency scripts.
+- Standalone language installers are available for individual dependency installation.
+- The configuration installer requires PowerShell 7 or later, Git, and Neovim 0.12.0 or later.
+- The installer does not perform a local Neovim smoke test; automated validation is handled by CI.
+- Existing configuration and, optionally, runtime data are moved to backup locations.
 - Backups provide a recovery option but are not a substitute for independent backups of important personal files.
-- Custom `NVIM_APPNAME` installation paths are not supported by this installer.
+- Custom `NVIM_APPNAME` installation paths are not supported.
 
-The project follows a staged development approach: establish a reliable native foundation first, then introduce additional tools and plugins when their requirements and validation procedures are ready.
+## Development Approach
+
+The project follows a staged development approach: establish a reliable native foundation first, then introduce additional tools and plugins as their requirements and validation procedures become ready.
 
 **Minimum installation. Compose the rest.**
