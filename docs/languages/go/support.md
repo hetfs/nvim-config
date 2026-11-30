@@ -1,10 +1,12 @@
-# Stage 14: Go Language Support
+# Stage 13: Go Language Support
 
 ## 1. Purpose
 
 This document defines the architecture, dependencies, implementation decisions, and validation requirements for Go language support in the Neovim configuration.
 
-Go is an independent Stage 13 language pack. It follows the existing language registry, native Neovim LSP architecture, Conform formatting integration, Tree-sitter metadata contract, and centralized keymap conventions.
+Go is an additional Stage 13 language integration. It follows the project's native-first architecture, root-level language-pack discovery, native Neovim LSP integration, Conform formatting infrastructure, Tree-sitter metadata contract, and centralized keymap conventions.
+
+The implementation reuses existing shared infrastructure rather than introducing Go-specific frameworks or management layers.
 
 ### Approved decisions
 
@@ -19,61 +21,79 @@ Go is an independent Stage 13 language pack. It follows the existing language re
 | Static analysis | Native `go vet` command |
 | Test runner | Native Go testing |
 | Debugger | Deferred |
-| Format on save | Disabled |
+| Format-on-save | Disabled |
 | Tool installation | External dependency management |
+| Language-pack discovery | Existing root-level registry |
+| Smoke-test integration | Deferred until smoke-test modularization is complete |
 
 ## 2. Architecture
 
-### Ownership boundaries
+### 2.1. Ownership boundaries
 
 | Component | Responsibility |
 |---|---|
-| `lua/langs/go.lua` | Go formatter and parser metadata, LSP activation |
+| `lua/langs/go.lua` | Go-specific metadata and language-server configuration |
+| `lua/langs/init.lua` | Language-pack discovery and initialization |
 | `nvim-lspconfig` | Supplies the `gopls` server definition |
 | Native Neovim LSP | Server lifecycle and communication |
 | Conform | Manual Go formatting |
 | `gopls` | Language intelligence and import organization |
 | `golangci-lint` | Static analysis |
 | Go toolchain | Build, run, test, benchmark, and vet |
-| `lua/config/languages.lua` | Language-pack activation |
 | `lua/config/keymaps.lua` | Go workflow mappings and command execution |
 | `lua/config/autocmds.lua` | Go buffer mapping registration |
-| Tree-sitter | Parser registration and highlighting |
-| External dependency management | Tool installation, when supported by the repository's shared dependency architecture |
+| Tree-sitter integration | Parser registration, installation, and highlighting |
+| External dependency management | Tool installation and verification, where supported |
 
-The language pack declares Go-specific capabilities. Shared infrastructure owns execution and lifecycle management.
+The language pack declares Go-specific capabilities. Shared infrastructure owns discovery, initialization, metadata collection, and common editor behavior.
 
-Do not introduce a second language registry, LSP manager, formatter framework, root detector, test runner, or automatic installer.
+Do not introduce:
 
-### Target structure
+- A second language registry.
+- A separate LSP manager.
+- Another formatter framework.
+- A Go-specific root detector.
+- A separate test runner.
+- Automatic executable installation through Neovim.
+
+### 2.2. Target structure
 
 ```text
 lua/
 ├── langs/
+│   ├── init.lua
 │   └── go.lua
 ├── config/
-│   ├── languages.lua
 │   ├── keymaps.lua
 │   └── autocmds.lua
 └── plugins/
     └── treesitter.lua
+
+scripts/
+└── windows/
+    └── go.ps1
 ```
 
-This is the immediate implementation scope. Go smoke-test integration is deferred until the repository's smoke-test modularization is complete. Its eventual location must follow the finalized runner architecture.
+This represents the immediate Go integration scope. The actual project may contain additional shared modules and scripts.
 
-Do not introduce `lua/lsp/servers/gopls.lua` unless custom configuration becomes necessary. The upstream server definition is sufficient for the initial implementation.
+Go smoke-test integration is deferred until the repository's smoke-test modularization is complete. Its eventual location must follow the finalized runner architecture.
 
-### Shared infrastructure constraints
+Do not introduce `lua/lsp/servers/gopls.lua` unless custom server configuration becomes necessary.
+
+### 2.3. Shared infrastructure constraints
 
 Preserve the existing contracts:
 
-- Language packs are discovered through `langs`.
-- Language activation is controlled by `lua/config/languages.lua`.
-- Formatter metadata is collected through `langs.collect("formatters")`.
+- Root-level language packs are discovered by the language registry.
+- The registry initializes discovered language packs.
+- Formatter metadata is collected through the existing language registry.
 - Tree-sitter metadata is collected through the existing language registry.
 - LSP activation uses native Neovim APIs.
 - Buffer-local workflows are registered through centralized keymaps and autocmds.
 - External tools are not installed automatically by Neovim.
+- Language-specific behavior belongs in the relevant language pack or existing shared configuration modules.
+
+Do not introduce a user-controlled language activation model that is not implemented by the current registry.
 
 Do not add Go-specific shared infrastructure when existing modules already provide the required capability.
 
@@ -81,17 +101,23 @@ Do not add Go-specific shared infrastructure when existing modules already provi
 
 Entry point:
 
-`lua/langs/go.lua`
+```text
+lua/langs/go.lua
+```
 
-The language pack owns:
+The Go language pack owns:
 
 - Go formatter metadata.
 - Tree-sitter parser mappings.
-- `gopls` activation.
+- `gopls` configuration and activation.
 - Go template filetype registration.
 - Go template extension configuration for `gopls`.
 
-### Formatter metadata
+The pack must follow the metadata contract consumed by the existing language registry.
+
+### 3.1. Formatter metadata
+
+The Go formatter declaration is:
 
 ```lua
 formatters = {
@@ -103,7 +129,7 @@ Use `gofmt` as the canonical formatter.
 
 Do not add `gofumpt` as a second default formatter.
 
-### Tree-sitter metadata
+### 3.2. Tree-sitter metadata
 
 | Filetype | Parser |
 |---|---|
@@ -112,19 +138,19 @@ Do not add `gofumpt` as a second default formatter.
 | `gowork` | `gowork` |
 | `gotmpl` | `gotmpl` |
 
-Declare these through `parser_by_filetype`.
+Declare these through the existing `parser_by_filetype` metadata contract.
 
-The existing Tree-sitter integration owns parser registration, installation, and highlighting.
+The shared Tree-sitter integration owns parser registration, installation, and highlighting.
 
 Go workflow mappings should be registered only for Go source buffers with the `go` filetype. Supporting parser mappings for `gomod`, `gowork`, and `gotmpl` does not automatically enable Go source workflows for those filetypes.
 
 ## 4. Language Server
 
-### gopls
+### 4.1. gopls
 
-Use the official Go language server.
+Use the official Go language server, `gopls`.
 
-Activate it through:
+Activate it through Neovim's native LSP API:
 
 ```lua
 vim.lsp.enable("gopls")
@@ -139,11 +165,11 @@ Do not use:
 - A second LSP client.
 - A custom server wrapper without a demonstrated requirement.
 
-Start with upstream defaults. Preserve the upstream filetypes and root detection.
+Start with upstream defaults. Preserve the upstream filetypes and root detection unless testing identifies a specific configuration requirement.
 
-The Go language pack must activate `gopls` only when Go support is enabled.
+The Go language pack must configure and activate `gopls` through the existing native LSP architecture.
 
-### Go template support
+### 4.2. Go template support
 
 The Go language pack registers standard template extensions through Neovim's filetype association:
 
@@ -161,15 +187,18 @@ templateExtensions = {
 }
 ```
 
-The `.tmpl` association also covers compound extensions such as `.html.tmpl` and `.yaml.tmpl`.
+The `.tmpl` association also covers compound extensions such as:
+
+- `.html.tmpl`
+- `.yaml.tmpl`
 
 The existing Tree-sitter integration provides the `gotmpl` parser.
 
 Template support must remain within the existing Go language pack and shared infrastructure. Do not introduce a separate template language pack without a demonstrated architectural requirement.
 
-### Template validation findings
+### 4.3. Template validation findings
 
-The November 22, 2026 validation session confirmed the following:
+The November 22, 2026 validation session confirmed:
 
 - `gopls` attaches to Go source and template buffers.
 - The configured template extensions are active.
@@ -259,11 +288,13 @@ This is distinct from named-template definition navigation.
 
 Template fields such as `.Title` and `.Name` are field accesses on the template's data object. They are not Go variable declarations or named-template declarations.
 
-The current test does not establish whether `gopls` can resolve a template field to the corresponding Go struct field. This behavior remains unresolved and requires a focused test using a known Go data structure and the actual template execution context.
+The current test does not establish whether `gopls` can resolve a template field to the corresponding Go struct field.
+
+This behavior remains unresolved and requires a focused test using a known Go data structure and the actual template execution context.
 
 Do not classify all template definition navigation as unsupported. Named-template definition navigation has already passed.
 
-### Import organization
+### 4.4. Import organization
 
 Use the `gopls` `source.organizeImports` code action.
 
@@ -296,13 +327,13 @@ Preserve the existing formatting contract:
 - Format-on-save disabled by default.
 - No LSP formatting fallback.
 - Language-pack-owned formatter defaults.
-- User preferences in `lua/config/languages.lua`.
+- Existing formatter preference configuration.
 
 Do not configure Conform and `gopls` to compete for the same formatting operation.
 
 Formatting must remain consistent with the existing formatter resolver. Do not introduce a Go-specific formatting framework.
 
-### Formatting validation
+### 5.1. Formatting validation
 
 **Validation date:** 2026-11-22
 
@@ -320,15 +351,13 @@ The following checks passed:
 - Running `:!gofmt -d .\format_probe.go` produced no differences.
 - The earlier Go fixture formatting checks also completed successfully.
 
-The buffer-modified check is important because it confirms that Conform actually transformed the buffer. Formatter availability alone would not establish that.
+The buffer-modified check confirms that Conform actually transformed the buffer. Formatter availability alone would not establish that.
 
-Manual Conform formatting is validated.
-
-No formatter implementation changes are required based on these results.
+Manual Conform formatting is validated. No formatter implementation changes are required based on these results.
 
 ## 6. Linting
 
-### golangci-lint
+### 6.1. golangci-lint
 
 Use `golangci-lint` as the primary linting tool.
 
@@ -355,7 +384,7 @@ For current v2 releases, use configuration version 2.
 
 Do not create a global lint configuration in the Neovim repository.
 
-### go vet
+### 6.2. go vet
 
 Keep `go vet` available independently:
 
@@ -363,9 +392,9 @@ Keep `go vet` available independently:
 go vet ./...
 ```
 
-Do not execute it automatically alongside every golangci-lint operation because the standard golangci-lint configuration already includes vet analysis.
+Do not execute it automatically alongside every `golangci-lint` operation because the standard `golangci-lint` configuration already includes vet analysis.
 
-### Automatic fixes
+### 6.3. Automatic fixes
 
 The initial lint workflow must be read-only.
 
@@ -384,7 +413,7 @@ These operations can modify project files and conflict with the manual formattin
 |---|---|---|
 | `go` | Go toolchain | Required |
 | `gofmt` | Formatting | Included with Go |
-| `gopls` | Language server | Required |
+| `gopls` | Language server | Required for LSP |
 | `golangci-lint` | Linting | Required for the selected lint workflow |
 | `dlv` | Debugging | Deferred |
 | `goimports` | Import organization | Not required |
@@ -394,13 +423,13 @@ These operations can modify project files and conflict with the manual formattin
 
 Install external tools outside Neovim.
 
-The repository does not currently have a shared external dependency manifest or a dedicated dependency health module. Do not introduce either solely to support Go.
+The language pack must not install, upgrade, or download executables.
+
+The project does not currently have a shared external dependency manifest or a dedicated dependency health module. Do not introduce either solely to support Go.
 
 When the repository establishes these shared facilities, integrate Go dependencies into their existing contracts rather than creating Go-specific dependency management.
 
-The language pack must not install, upgrade, or download executables.
-
-### Executable requirements
+### 7.1. Executable requirements
 
 | Workflow | Executable |
 |---|---|
@@ -416,13 +445,15 @@ The Go toolchain provides `gofmt`. The remaining external tools must be availabl
 
 Missing executables must produce useful diagnostics. Do not silently install dependencies or modify the user's environment.
 
-### Windows Go tooling script
+### 7.2. Windows Go tooling script
 
-The Windows Go tooling script is implemented at:
+The Windows Go tooling script is:
 
-`scripts/core/windows/go.ps1`
+```text
+scripts/windows/go.ps1
+```
 
-It manages and verifies the external Go development tools independently of Neovim.
+It manages and verifies external Go development tools independently of Neovim.
 
 #### Script responsibilities
 
@@ -435,17 +466,19 @@ It manages and verifies the external Go development tools independently of Neovi
 - Refresh the process and user PATH where required.
 - Provide a check-only mode.
 
-#### Supported execution modes
-
-| Command | Responsibility |
-|---|---|
-| `.\go.ps1` | Detect and install missing supported tools |
-| `.\go.ps1 -Check` | Verify existing tools without installing or updating |
-| `.\go.ps1 -Update` | Update supported development tools |
-
 The Go toolchain itself remains managed separately through the user's existing toolchain manager.
 
 The script does not install Go dependencies through Neovim. It preserves the architecture's external dependency management boundary.
+
+#### Supported execution modes
+
+Run the script from the repository root:
+
+| Command | Responsibility |
+|---|---|
+| `.\scripts\windows\go.ps1` | Detect and install missing supported tools |
+| `.\scripts\windows\go.ps1 -Check` | Verify existing tools without installing or updating |
+| `.\scripts\windows\go.ps1 -Update` | Update supported development tools |
 
 #### Windows validation results
 
@@ -466,9 +499,9 @@ The script successfully detected the existing mise-managed Go installation and v
 
 The `-Check` mode confirmed that installation and updates were disabled during verification.
 
-**Toolchain version note:** golangci-lint reports that it was built with Go 1.27.0. This is the version used to build golangci-lint, not the active Go toolchain. The active Go installation remains 1.23.0.
+**Toolchain version note:** `golangci-lint` reports that it was built with Go 1.27.0. This is the version used to build `golangci-lint`, not the active Go toolchain. The active Go installation remains 1.23.0.
 
-The Windows tooling script is considered validated. This status does not imply that the overall Go language pack or Stage 13 is complete.
+The Windows tooling script is considered validated. This status does not imply that the overall Go language integration or Stage 13 is complete.
 
 ## 8. Go Modules and Workspaces
 
@@ -489,7 +522,7 @@ Resolve these values from the current Go file's directory.
 
 Do not assume that the workspace root is always a module root.
 
-### Initial scope
+### 8.1. Initial scope
 
 The initial workflow operates on the module containing the current buffer.
 
@@ -497,11 +530,13 @@ Use the current buffer's directory to resolve its module context. Do not depend 
 
 For initial workflows:
 
-- `go run .` executes from the current package directory.
-- `go build ./...` executes from the resolved module root.
-- `go test ./...` executes from the resolved module root.
-- `golangci-lint run ./...` executes from the resolved module root.
-- `go vet ./...` executes from the resolved module root.
+| Workflow | Command | Working directory |
+|---|---|---|
+| Run | `go run .` | Current package directory |
+| Build | `go build ./...` | Module root |
+| Test | `go test ./...` | Module root |
+| Lint | `golangci-lint run ./...` | Module root |
+| Vet | `go vet ./...` | Module root |
 
 The following workspace-wide behavior is deferred:
 
@@ -514,7 +549,7 @@ Do not claim that one `go test ./...` invocation from a workspace root tests eve
 
 If module context cannot be resolved, report the problem rather than guessing a working directory.
 
-### Module and workspace validation results
+### 8.2. Module and workspace validation results
 
 The November 22 validation session confirmed:
 
@@ -562,7 +597,7 @@ The temporary workspace file was removed after validation. The fixture was retur
 
 ## 9. Development Workflows
 
-### Initial commands
+### 9.1. Initial commands
 
 | Workflow | Command | Working directory |
 |---|---|---|
@@ -574,7 +609,7 @@ The temporary workspace file was removed after validation. The fixture was retur
 
 Execute commands using argument lists rather than concatenated shell strings.
 
-### Buffer-local mappings
+### 9.2. Buffer-local mappings
 
 | Mapping | Description |
 |---|---|
@@ -590,7 +625,7 @@ Register the mappings for Go source buffers only.
 
 These mappings follow the existing language workflow convention and do not introduce global Go commands.
 
-### Execution requirements
+### 9.3. Execution requirements
 
 Workflow commands must:
 
@@ -610,7 +645,7 @@ Use `vim.system()` with argument arrays.
 
 Do not construct shell commands by concatenating user-controlled paths or arguments.
 
-### Output handling
+### 9.4. Output handling
 
 Display command output in a dedicated scratch buffer.
 
@@ -629,7 +664,7 @@ A successful process should produce a success notification. A failed process sho
 
 Closing the output buffer must not interrupt or corrupt the editor's normal workflow.
 
-### Workflow validation results
+### 9.5. Workflow validation results
 
 The November 22 session confirmed:
 
@@ -653,9 +688,9 @@ Successful standalone CLI checks do not automatically validate the corresponding
 
 ## 10. Testing and Validation
 
-### Validation checkpoint — 2026-11-22
+### 10.1. Validation checkpoint — 2026-11-22
 
-The following results were confirmed during the Windows validation session. This is a progress snapshot, not a declaration that Stage 13 is complete.
+The following results were confirmed during the Windows validation session. This is a progress snapshot, not a declaration that the Go integration or Stage 13 is complete.
 
 ### Environment
 
@@ -669,10 +704,10 @@ The following results were confirmed during the Windows validation session. This
 | Linter | `golangci-lint v2.15.0` |
 | Go template support | `templateExtensions` active with `tmpl`, `gotmpl`, and `gohtml` |
 
-### Confirmed Windows Go tooling results
+### 10.2. Confirmed Windows Go tooling results
 
-- [x] `scripts/core/windows/go.ps1` executes successfully.
-- [x] `scripts/core/windows/go.ps1 -Check` completes successfully.
+- [x] `scripts/windows/go.ps1` executes successfully.
+- [x] `scripts/windows/go.ps1 -Check` completes successfully.
 - [x] Windows and PowerShell 7.6.9 detection works.
 - [x] Go 1.23.0 is detected.
 - [x] The Go binary directory managed by mise is resolved correctly.
@@ -682,7 +717,7 @@ The following results were confirmed during the Windows validation session. This
 - [x] Check-only mode verifies dependencies without installing or updating them.
 - [x] The script reports successful Go tooling verification.
 
-### Confirmed Go fixture results
+### 10.3. Confirmed Go fixture results
 
 The following checks were performed in the `go-template-test` module:
 
@@ -697,7 +732,7 @@ The following checks were performed in the `go-template-test` module:
 
 The successful lint run was performed from the fixture's module root.
 
-### Confirmed Tree-sitter and template results
+### 10.4. Confirmed Tree-sitter and template results
 
 - [x] The `gotmpl` and `gowork` Tree-sitter parsers are installed.
 - [x] The four template fixtures (`index.tmpl`, `page.gotmpl`, `email.gohtml`, and `config.yaml.tmpl`) are detected as `gotmpl`.
@@ -707,7 +742,7 @@ The successful lint run was performed from the fixture's module root.
 - [x] A deliberate Go type mismatch produced a `gopls` diagnostic.
 - [x] A deliberately malformed template conditional produced a template diagnostic from `gopls`. The temporary malformed test was reverted.
 
-### Confirmed Neovim workflow and LSP results
+### 10.5. Confirmed Neovim workflow and LSP results
 
 - [x] The Go `FileType` autocmd is registered.
 - [x] The Tree-sitter `FileType` autocmd is registered for Go buffers.
@@ -728,7 +763,7 @@ The successful lint run was performed from the fixture's module root.
 - [x] `.Title` references are found across `index.tmpl` and `page.gotmpl`.
 - [x] `.Name` references are found across `config.yaml.tmpl`, `email.gohtml`, and `index.tmpl`.
 
-### Confirmed formatting results
+### 10.6. Confirmed formatting results
 
 - [x] Conform resolves `gofmt` for Go buffers.
 - [x] The `:Format` command produces the expected Go formatting.
@@ -740,13 +775,12 @@ The successful lint run was performed from the fixture's module root.
 
 These results confirm both the Conform execution path and the saved-file formatting result.
 
-### Pending or inconclusive results
+### 10.7. Pending or inconclusive results
 
 - [ ] **Go struct-field definition navigation:** Running `vim.lsp.buf.definition()` on `.Title` returned `no location found`. Named-template definition navigation is confirmed working; this remaining test concerns resolving template data fields to Go struct declarations.
 - [ ] **Import organization:** The `gopls` `source.organizeImports` code action has not yet been tested.
 - [ ] **LSP root detection:** Module and workspace discovery through the Go environment and workflow have been tested. Native `gopls` root detection still requires independent confirmation.
-- [ ] **LSP activation control:** Verify that `gopls` activates only when Go support is enabled.
-- [ ] **Duplicate LSP clients:** Verify that no duplicate `gopls` client is started.
+- [ ] **LSP initialization and activation:** Verify that `gopls` is initialized through the Go language pack and does not start duplicate clients.
 - [ ] **Run workflow:** The `<leader>cr` mapping has not yet been validated by executing a package.
 - [ ] **Test workflow:** The `<leader>ct` mapping has not yet been validated by executing module tests.
 - [ ] **Lint workflow:** The `<leader>cl` mapping has not yet been validated by executing `golangci-lint`.
@@ -756,7 +790,7 @@ These results confirm both the Conform execution path and the saved-file formatt
 
 Template definition and reference navigation must be assessed by symbol type. Named-template definition and reference navigation, along with cross-file template field references, have passed. Go struct-field definition navigation remains unresolved.
 
-### Validation status
+### 10.8. Validation status
 
 | Area | Status |
 |---|---|
@@ -781,19 +815,19 @@ Template definition and reference navigation must be assessed by symbol type. Na
 | Go language-pack implementation | Under validation |
 | Stage 13 | Incomplete |
 
-**Important boundary:** Windows Go tooling validation, manual Conform formatting validation, and the tested template navigation features are complete. They must remain separate from the overall Go language-pack validation.
+**Important boundary:** Windows Go tooling validation, manual Conform formatting validation, and the tested template navigation features are complete. They must remain separate from overall Go language-pack validation.
 
-### Current testing checkpoint
+### 10.9. Current testing checkpoint
 
 The formatting investigation and the named-template and template-reference navigation investigation are complete.
 
-The next active work should focus on the remaining Go language-pack requirements.
+The remaining work should focus on the Go language-pack requirements.
 
 Proceed in this order:
 
 1. Test `gopls` import organization through the existing code-action mapping.
 2. Verify native `gopls` root detection for modules and workspaces.
-3. Verify that `gopls` activation follows the Go language-pack enablement setting.
+3. Verify that the Go language pack initializes `gopls` correctly.
 4. Confirm that only one `gopls` client is started.
 5. Test the run, test, lint, and vet workflow mappings individually.
 6. Test workflow failure handling and missing-executable diagnostics.
@@ -802,16 +836,16 @@ Proceed in this order:
 
 Do not change the language-pack architecture or introduce a custom LSP handler until the remaining tests identify a specific limitation or configuration issue.
 
-### Language-pack tests
+### 10.10. Language-pack tests
 
 - [ ] Go pack discovery works.
-- [ ] Activation is controlled by `config.languages.packs.go`.
-- [ ] Disabled packs contribute no metadata.
-- [x] `gofmt` is registered and resolves correctly.
+- [ ] The registry initializes the Go pack.
+- [ ] `gofmt` is registered and resolves correctly.
 - [x] Parser mappings are declared and the tested Go template parsers load.
-- [ ] `gopls` activates only when Go support is enabled.
+- [ ] `gopls` activates through the Go language-pack configuration.
+- [ ] No duplicate LSP client is started.
 
-### LSP tests
+### 10.11. LSP tests
 
 - [ ] Upstream `gopls` definition is available.
 - [x] Native LSP activation works.
@@ -826,7 +860,7 @@ Do not change the language-pack architecture or introduce a custom LSP handler u
 - [ ] Import organization works.
 - [ ] No duplicate LSP client is started.
 
-### Formatting and lint tests
+### 10.12. Formatting and lint tests
 
 - [x] Conform resolves `gofmt`.
 - [x] Manual `:Format` execution is confirmed.
@@ -840,9 +874,9 @@ Do not change the language-pack architecture or introduce a custom LSP handler u
 - [ ] `golangci-lint` runs from the correct module through the Neovim workflow.
 - [ ] Project lint configuration is respected through the Neovim workflow.
 - [ ] Automatic fixes are not applied.
-- [x] Missing-tool verification is covered by the Windows tooling script's executable checks.
+- [x] Windows tooling verification checks required executable availability.
 
-### Workflow tests
+### 10.13. Workflow tests
 
 - [ ] Run uses the current package directory.
 - [x] Build uses the correct module root.
@@ -860,7 +894,7 @@ Do not change the language-pack architecture or introduce a custom LSP handler u
 - [ ] Missing executables produce useful diagnostics.
 - [x] Multi-module workspace orchestration remains explicitly deferred.
 
-### Regression tests
+### 10.14. Regression tests
 
 - [ ] Existing Python tests pass.
 - [ ] Existing C and C++ tests pass.
@@ -871,12 +905,12 @@ Do not change the language-pack architecture or introduce a custom LSP handler u
 - [ ] StyLua checks pass.
 - [ ] Markdown and Vale checks pass.
 
-### Deferred smoke-test integration
+### 10.15. Deferred smoke-test integration
 
 After smoke-test modularization is complete:
 
 - [ ] Add Go language-pack metadata coverage to the appropriate suite.
-- [ ] Add Go activation and disabled-pack coverage.
+- [ ] Add Go registry discovery and initialization coverage.
 - [ ] Add workflow registration coverage.
 - [ ] Add executable-independent tests for module-context resolution where practical.
 - [ ] Integrate the suite into the finalized runner.
@@ -889,7 +923,7 @@ Do not claim completion until the implementation and relevant tests pass.
 Implement incrementally within Stage 13.
 
 1. Add `lua/langs/go.lua`.
-2. Enable Go in `lua/config/languages.lua`.
+2. Verify root-level registry discovery and initialization.
 3. Verify `gopls` activation and root detection.
 4. Integrate and test `gofmt`.
 5. Verify import organization.
@@ -903,7 +937,9 @@ Implement incrementally within Stage 13.
 13. Update dependency documentation when the shared dependency-management architecture is available.
 14. Add Go smoke tests after smoke-test modularization is complete.
 
-The Windows Go tooling script has been implemented and validated independently. Manual Conform formatting has also been validated. Named-template navigation and cross-file template field references have passed their focused tests. None of these results replaces the remaining Neovim language-pack implementation and testing steps.
+The Windows Go tooling script has been implemented and validated independently. Manual Conform formatting has also been validated. Named-template navigation and cross-file template field references have passed their focused tests.
+
+None of these results replaces the remaining Neovim language-pack implementation and testing steps.
 
 Do not create a dependency manifest, health module, or placeholder smoke-test directory solely for Go.
 
@@ -942,3 +978,11 @@ Evaluate these separately after core Go support is stable.
 - [golangci-lint](https://golangci-lint.run/)
 - [nvim-treesitter](https://github.com/nvim-treesitter/nvim-treesitter)
 - [Conform.nvim](https://github.com/stevearc/conform.nvim)
+
+---
+
+**Document status:** Go tooling, manual formatting, and selected LSP and template features validated. Remaining language-pack workflows and regression checks are outstanding.
+
+**Stage:** 13 — Language and Infrastructure Support.
+
+**Support category:** Additional language integration.

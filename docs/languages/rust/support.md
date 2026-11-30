@@ -5,47 +5,45 @@
 **Tier:** Core
 **Status:** Implementation complete; validation passed; Stage 13 accepted
 
-This document records the Rust language-pack architecture, implementation, and validation results for the `nvim-config` project.
+This document records the architecture, implementation, and validation of Rust support in `nvim-config`.
 
-The implementation supports standalone Rust crates and Cargo workspaces. It uses `rust-analyzer` for language intelligence, `rustfmt` through Conform for formatting, the existing Tree-sitter integration, and a native `:Cargo` command for common Cargo workflows.
+The Rust integration supports standalone Cargo crates and Cargo workspaces. It uses `rust-analyzer` for language intelligence, `rustfmt` through Conform for formatting, the existing Tree-sitter integration for syntax support, and a native `:Cargo` command for common Cargo workflows.
 
-This is not the Rust toolchain installation guide. The installation guide owns Rustup, the compiler, linker, Windows SDK, and operating-system prerequisites. This document owns the Neovim-side Rust integration.
+This document covers the Neovim-side integration. It does not replace the separate Rust installation guide, which owns Rustup, the compiler toolchain, linker configuration, the Windows SDK, and operating-system prerequisites.
 
-Keep this document separate from `rust-win-install.md`, which documents Windows toolchain installation, and the user-facing Rust language-pack documentation.
-
-The implementation follows the project's native-first architecture. It reuses Neovim's built-in LSP client, existing language registry, Conform integration, Tree-sitter infrastructure, terminal buffers, and centralized keymaps. It introduces no new plugin dependency and performs no tool installation during Neovim startup.
+The implementation follows the project's native-first architecture. It reuses Neovim's built-in LSP client, the existing language registry, Conform, Tree-sitter, terminal buffers, and centralized keymaps. It introduces no Rust-specific plugin dependency and does not install external tools during Neovim startup.
 
 ## 1. Goals and design principles
 
-- **Native-first:** Use `vim.lsp.config`, `vim.lsp.enable`, native filetype detection, Tree-sitter, and terminal buffers.
+- **Native-first:** Use `vim.lsp.config()`, `vim.lsp.enable()`, native filetype detection, Tree-sitter, and Neovim terminal facilities.
 - **Language intelligence:** Use `rust-analyzer` for completion, hover, navigation, references, rename, code actions, and diagnostics.
 - **External formatting:** Use `rustfmt` through the existing Conform integration.
 - **Manual formatting:** Preserve the existing `:Format` workflow. Format-on-save remains disabled by default.
 - **Single formatting authority:** Conform owns Rust formatting. Rust-analyzer formatting capabilities are disabled for Rust buffers.
-- **Optional Clippy:** Allow rust-analyzer to run Clippy when the optional component is installed and enabled.
-- **Workspace awareness:** Resolve Cargo workspace roots so workspace members share one rust-analyzer project root.
-- **Cross-platform:** Support Windows, Linux, and macOS without constructing shell-specific command strings.
-- **Existing ownership:** Reuse the current language registry, formatter resolver, LSP lifecycle, Tree-sitter setup, and centralized keymaps.
+- **Optional Clippy:** Allow rust-analyzer to run Clippy when the optional component is installed and configured.
+- **Workspace awareness:** Resolve Cargo workspace roots so workspace members share the appropriate rust-analyzer project root.
+- **Cross-platform design:** Support Windows, Linux, and macOS without constructing shell-specific command strings.
+- **Shared ownership:** Reuse the existing language registry, formatter resolver, LSP lifecycle, Tree-sitter setup, and centralized keymaps.
 - **Testability:** Keep root resolution and configuration behavior independently testable.
 - **Explicit dependencies:** Detect missing external tools and report actionable diagnostics. Never install tools during startup.
 
-## 2. Scope and non-goals
+## 2. Scope
 
-### In scope
+### Included
 
-- `rust-analyzer` configuration and activation through the native LSP API.
-- Rust filetype and Tree-sitter parser registration.
+- `rust-analyzer` configuration and activation through Neovim's native LSP API.
+- Rust filetype and Tree-sitter parser support.
 - `rustfmt` formatting through Conform.
 - Cargo workspace and standalone crate root resolution.
 - A native `:Cargo` command for common Cargo workflows.
-- Optional Clippy integration.
+- Optional Clippy integration through rust-analyzer.
 - Offline configuration tests and real-toolchain integration tests.
 
-### Deferred or out of scope
+### Deferred or excluded
 
 - Rust toolchain installation and operating-system prerequisites.
-- CodeLLDB and DAP setup; debugging belongs to Stage 14.
-- A new Rust-specific plugin.
+- CodeLLDB and DAP configuration, which belong to Stage 14.
+- A Rust-specific plugin.
 - Automatic tool installation or updates.
 - A second TOML parser or formatter.
 - Native inlay-hint configuration.
@@ -59,21 +57,21 @@ The implementation follows the project's native-first architecture. It reuses Ne
 | Compiler | `rustc` | External Rust toolchain |
 | Build and package manager | `cargo` | External Rust toolchain |
 | Language server | `rust-analyzer` | External tool |
-| LSP server definitions | `nvim-lspconfig` | Existing plugin; definitions only |
-| LSP configuration and activation | `vim.lsp.config`, `vim.lsp.enable` | Neovim native |
+| LSP server definition | `nvim-lspconfig` | Existing plugin; definitions only |
+| LSP configuration and activation | `vim.lsp.config()`, `vim.lsp.enable()` | Neovim native |
 | Formatter | `rustfmt` | External Rust toolchain |
 | Formatter integration | Conform | Existing plugin |
 | Rust parser | `rust` | Existing Tree-sitter infrastructure |
-| Cargo manifest parser | Existing TOML support | Existing data-language pack |
+| Cargo manifest support | Existing TOML support | Data-language pack |
 | Optional linter | Clippy through rust-analyzer | Optional external component |
-| Build and test terminal | Neovim terminal and job API | Neovim native |
+| Build and test terminal | Neovim terminal and job APIs | Neovim native |
 | Debugging | CodeLLDB and DAP | Stage 14 |
 
-`Cargo.toml` and `Cargo.lock` are TOML files. The existing data-language pack owns TOML parsing and formatting. Rust support must not register a second TOML parser or formatter.
+`Cargo.toml` and `Cargo.lock` are TOML files. The existing data-language pack owns TOML parsing and formatting. Rust support must not introduce a competing TOML parser or formatter.
 
-## 4. File ownership and integration boundaries
+## 4. Architecture and file ownership
 
-The following paths describe the implementation.
+The Rust pack is implemented in:
 
 ```text
 lua/
@@ -81,59 +79,60 @@ lua/
 │   ├── init.lua
 │   └── rust.lua
 └── config/
-    ├── languages.lua
     ├── autocmds.lua
     ├── format.lua
+    ├── keymaps.lua
     ├── lsp.lua
-    ├── rust.lua
-    └── keymaps.lua
+    └── rust.lua
+```
 
+The Rust-specific validation scripts are:
+
+```text
 scripts/
 ├── test-rust-clippy.lua
 ├── test-rust-edition.lua
 ├── test-rust-lsp.lua
 ├── test-rust-parser.lua
 └── test-rust-roots.lua
-
-docs/
-└── architecture/
-    ├── rust-support.md
-    └── rust-win-install.md
 ```
 
-| File | Responsibility |
+The architecture assigns responsibilities as follows:
+
+| Component | Responsibility |
 |---|---|
 | `lua/langs/rust.lua` | Rust pack metadata, Cargo root resolution, rust-analyzer configuration, and Rust-specific LSP behavior |
-| `lua/langs/init.lua` | Existing language-pack registry and setup lifecycle |
-| `lua/config/languages.lua` | Language-pack enablement and optional Rust Clippy setting |
-| `lua/config/format.lua` | Existing Conform configuration and Rust formatter override |
-| `lua/config/autocmds.lua` | Rust buffer-local editor settings and Rust keymap registration |
+| `lua/langs/init.lua` | Discovers root-level language packs and initializes them through the shared registry |
+| `lua/config/format.lua` | Existing Conform configuration and Rust formatter integration |
+| `lua/config/autocmds.lua` | Rust buffer-local settings and Rust keymap registration |
 | `lua/config/rust.lua` | Native `:Cargo` command |
-| `lua/config/lsp.lua` | Shared LSP attachment behavior |
-| `lua/config/keymaps.lua` | Centralized LSP and Rust keymaps |
-| `lua/plugins/treesitter.lua` | Existing parser installation and highlighting lifecycle |
+| `lua/config/lsp.lua` | Shared LSP configuration and attachment behavior |
+| `lua/config/keymaps.lua` | Centralized shared and Rust-specific keymaps |
+| `lua/plugins/treesitter.lua` | Existing parser registration, installation, and highlighting lifecycle |
 | `scripts/test-rust-*.lua` | Focused Rust configuration and integration tests |
+
+The language registry automatically discovers and initializes root-level language packs. Rust does not require a separate pack-enablement setting or an additional activation mechanism.
 
 Do not create a second language registry, plugin-loading path, or formatter lifecycle for Rust.
 
-### 4.1 Preserve existing shared behavior
+### 4.1 Preserve shared behavior
 
-Rust configuration preserves the existing Stage 09 LSP behavior:
+Rust configuration preserves the existing shared LSP and formatting architecture:
 
-- Shared `LspAttach` handling continues to call `require("config.keymaps").lsp(event.buf)`.
-- Centralized LSP keymaps and diagnostics configuration remain unchanged.
-- The language registry retains its existing setup and metadata contracts.
+- Shared `LspAttach` handling continues to register the common LSP keymaps.
+- Centralized diagnostics and LSP keymaps remain unchanged.
+- The language registry retains its existing discovery and metadata contracts.
 - Conform retains its existing formatter resolver and precedence rules.
 - Format-on-save remains disabled by default.
 - LSP formatting fallback remains disabled by default.
 
-Rust-specific behavior must not replace shared behavior.
+Rust-specific behavior must extend these shared facilities rather than replace or duplicate them.
 
-## 5. External tool contract
+## 5. External tool requirements
 
-The Rust language pack expects the external toolchain to be installed and available in the environment from which Neovim is launched.
+The Rust pack expects its external tools to be installed and available in the environment from which Neovim is launched.
 
-| Executable or component | Requirement | Used for |
+| Executable or component | Requirement | Purpose |
 |---|---|---|
 | `rust-analyzer` | Required | Language server |
 | `rustfmt` | Required | Formatting |
@@ -142,87 +141,72 @@ The Rust language pack expects the external toolchain to be installed and availa
 | `rust-src` | Recommended | Standard-library source navigation |
 | Clippy | Optional | Additional diagnostics |
 
-The separate Rust installation guide owns provisioning and operating-system-specific setup.
+The separate Rust installation guide owns tool provisioning and operating-system-specific setup.
 
-The pack may check executable availability and report missing requirements. It must not invoke `rustup component add`, download binaries, modify PATH, or install prerequisites automatically.
+The Neovim integration may check executable availability and report missing requirements. It must not invoke `rustup component add`, download binaries, modify PATH, or install prerequisites automatically.
 
-### 5.1 Runtime diagnostics
+### 5.1 Validation categories
 
-Distinguish between:
+Keep the following validation categories distinct:
 
 - **Configuration validation:** Checks Lua configuration and helper behavior without launching Rust tools.
 - **Toolchain validation:** Checks that required executables are discoverable.
 - **Integration validation:** Launches rust-analyzer, rustfmt, and Cargo against real projects.
 
-An offline configuration test must not fail solely because an external executable is unavailable.
+Offline configuration tests must not fail solely because an external executable is unavailable. Tests that require external tools must identify themselves as integration tests.
 
 ## 6. Rust language-pack implementation
 
-### 6.1 Pack metadata
+### 6.1 Pack metadata and discovery
 
-Rust is registered through the existing language registry.
+Rust is implemented as the root-level language pack `lua/langs/rust.lua`.
 
-The Rust module declares:
+The pack contributes:
 
 - Formatter metadata for `rustfmt`.
 - Parser metadata mapping the `rust` filetype to the `rust` Tree-sitter parser.
+- Rust-specific LSP configuration and behavior.
 
-The registry remains responsible for collecting metadata and invoking enabled pack setup.
+The shared registry discovers the pack and invokes its setup lifecycle. Rust must use the registry's existing metadata contract; it must not introduce fields that the registry does not consume.
 
-Do not add a separate Rust activation mechanism or introduce metadata fields that the registry does not consume.
+There is no separate Rust activation setting. Do not document or test a `packs.rust` configuration switch.
 
-The current language configuration enables the Rust pack:
+### 6.2 Cargo project-root detection
 
-```lua
-packs = {
-    rust = true,
-}
-```
-
-Optional Clippy configuration is controlled separately:
-
-```lua
-tools = {
-    rust_clippy = false,
-}
-```
-
-### 6.2 Project-root detection
-
-The Rust root resolver supports:
+The root resolver supports:
 
 1. Standalone crates containing `Cargo.toml`.
 2. Member crates inside Cargo workspaces.
 3. Projects described by `rust-project.json`.
-4. Files outside recognized Rust projects.
+4. Rust files outside recognized Cargo or rust-analyzer projects.
 
-For Cargo projects, the resolver uses:
+For Cargo projects, workspace resolution delegates to Cargo:
 
 ```text
 cargo locate-project --workspace --message-format plain --manifest-path <manifest>
 ```
 
-This delegates workspace resolution to Cargo rather than attempting to reproduce Cargo's manifest semantics in Lua.
+This avoids reproducing Cargo's manifest and workspace semantics in Lua.
 
 The resolver:
 
-1. Finds the nearest enclosing `Cargo.toml` or `rust-project.json`.
-2. Uses the directory containing `rust-project.json` when that marker is the applicable project root.
+1. Finds the nearest applicable `Cargo.toml` or `rust-project.json`.
+2. Uses the directory containing `rust-project.json` when that marker identifies the applicable project root.
 3. Uses `cargo locate-project --workspace` to resolve the Cargo workspace manifest.
 4. Normalizes the resulting path.
-5. Falls back to the nearest Cargo manifest directory when Cargo cannot be used for the lookup.
+5. Falls back to the nearest Cargo manifest directory when Cargo cannot perform the lookup.
 
-The LSP root callback uses asynchronous process execution for Cargo root resolution. It verifies that the buffer remains valid and that its path has not changed before passing the resolved root to Neovim's LSP lifecycle.
+The LSP root callback uses asynchronous process execution for Cargo root resolution. Before applying the result, it verifies that the buffer remains valid and that its path has not changed.
 
 The synchronous root helper is reserved for explicit workflows and tests. It is not the normal LSP startup path.
 
-The resolver does not implement a general TOML parser. Cargo owns workspace interpretation, including workspace membership and exclusion rules.
+Cargo remains authoritative for workspace membership, exclusions, and manifest semantics. The resolver does not implement a general TOML parser.
 
 ### 6.3 Edition resolution and formatting
 
 Conform owns Rust formatting through `rustfmt`.
 
-The current formatter configuration supplies:
+The formatter configuration supplies a fallback edition:
 
 ```lua
 rustfmt = {
@@ -239,17 +223,17 @@ Edition validation covers:
 - Explicit package edition handling.
 - Workspace-inherited edition handling.
 - The configured fallback when no project edition is available.
-- The final rustfmt argument list.
+- The final `rustfmt` argument list.
 
-The workspace-inherited edition validation passed. The earlier exploratory assertion that expected the fallback edition for the workspace fixture was incorrect; the observed formatter arguments contained the expected workspace edition.
+The workspace-inherited edition validation passed. An earlier exploratory assertion incorrectly expected the fallback edition for the workspace fixture. The observed formatter arguments contained the expected inherited workspace edition, and the test expectation was corrected.
 
-Cargo remains the authority for package and workspace edition semantics. Do not introduce a custom TOML parser solely to reproduce that behavior.
+Cargo remains authoritative for package and workspace edition semantics. Do not introduce a custom TOML parser solely to reproduce those rules.
 
 The formatter preserves Conform's stdin/stdout behavior. It must not independently rewrite the source file.
 
-Existing formatting policies remain unchanged:
+The existing formatting policies remain unchanged:
 
-- `:Format` remains the manual formatting entry point.
+- `:Format` is the manual formatting entry point.
 - `<leader>cf` remains governed by centralized keymaps.
 - Format-on-save remains disabled by default.
 - LSP formatting fallback remains disabled by default.
@@ -266,21 +250,25 @@ vim.lsp.config("rust_analyzer", {
 vim.lsp.enable("rust_analyzer")
 ```
 
-`nvim-lspconfig` supplies the server definition. Neovim's native API remains responsible for configuring and enabling it.
+`nvim-lspconfig` supplies the server definition. Neovim's native API remains responsible for configuration and activation.
 
-Do not use the legacy `require("lspconfig").rust_analyzer.setup(...)` interface.
+Do not use the legacy interface:
 
-The current configuration:
+```lua
+require("lspconfig").rust_analyzer.setup({})
+```
 
-- Uses the Rust root resolver.
+The Rust configuration:
+
+- Uses the Rust Cargo root resolver.
 - Enables Cargo build-script support.
 - Enables procedural macro support.
 - Keeps `cargo.allFeatures` disabled.
 - Uses `check.command = "check"` by default.
-- Uses `check.command = "clippy"` when the optional Clippy setting is enabled and the executable is available.
-- Preserves shared LSP attachment behavior.
+- Uses `check.command = "clippy"` when optional Clippy integration is enabled and the executable is available.
+- Preserves the shared LSP attachment lifecycle.
 
-The effective settings include:
+The relevant settings include:
 
 ```lua
 cargo = {
@@ -297,20 +285,20 @@ check = {
 },
 ```
 
-Do not enable `cargo.targetDir = true` by default. A separate target directory duplicates build artifacts and consumes additional disk space. Consider it only after reproducing a real build-contention problem.
+Do not enable `cargo.targetDir = true` by default. A separate target directory duplicates build artifacts and consumes additional disk space. Consider it only if a reproducible build-contention problem justifies the trade-off.
 
 ### 6.5 Rust-specific LSP attachment behavior
 
 The Rust module uses a dedicated `LspAttach` autocmd group.
 
-When `rust-analyzer` attaches, it disables:
+When rust-analyzer attaches, the Rust-specific callback disables:
 
 - `documentFormattingProvider`
 - `documentRangeFormattingProvider`
 
-This keeps Conform as the only Rust formatting authority.
+This leaves Conform as the only Rust formatting authority.
 
-The Rust-specific callback must not replace the shared LSP attachment callback or duplicate shared keymaps and diagnostics.
+The Rust-specific callback must not replace the shared LSP attachment callback or duplicate common keymaps and diagnostics behavior.
 
 ### 6.6 Rust buffer settings
 
@@ -330,19 +318,13 @@ vim.opt_local.foldexpr = "v:lua.vim.treesitter.foldexpr()"
 
 These are editor defaults. `rustfmt` owns formatted output.
 
-The same Rust `FileType` callback registers the Rust-specific buffer-local keymaps:
-
-```lua
-require("config.keymaps").rust(event.buf)
-```
+The Rust `FileType` callback also registers the Rust-specific buffer-local keymaps through the centralized keymap module.
 
 Do not add a custom `commentstring` unless native commenting is demonstrated to be incorrect for Rust.
 
 ### 6.7 Native Cargo command
 
-The project implements an optional native `:Cargo` command in `lua/config/rust.lua`.
-
-It is registered only when the Rust language pack is enabled.
+The project provides a native `:Cargo` command through `lua/config/rust.lua`.
 
 Examples:
 
@@ -355,7 +337,7 @@ Examples:
 :Cargo fmt
 ```
 
-The implementation:
+The command:
 
 - Resolves the Cargo project root.
 - Checks that Cargo is executable.
@@ -365,17 +347,17 @@ The implementation:
 - Preserves terminal output after the process exits.
 - Reports failures to start the terminal job.
 
-The helper is a convenience wrapper, not a replacement for Cargo.
+The command is a convenience wrapper, not a replacement for Cargo.
 
-Completed terminal buffers are intentionally preserved so that command output remains available. The Cargo helper's process lifecycle and exit-status requirements were reviewed as part of the completed design work. Do not claim that a generalized terminal lifecycle or additional exit-status UI is implemented unless it is added separately.
+Completed terminal buffers are intentionally preserved so command output remains available. Do not claim that a generalized terminal lifecycle or additional exit-status UI is implemented unless it is added separately.
 
-Do not add macro expansion, Cargo manifest navigation, or external documentation commands to the initial core implementation. These depend on rust-analyzer extension methods rather than standard LSP requests.
+Macro expansion, Cargo manifest navigation, and external documentation commands are excluded from the initial implementation. These depend on rust-analyzer extension methods rather than standard LSP requests.
 
 ### 6.8 Centralized keymaps
 
-All Rust keymaps are defined in `lua/config/keymaps.lua`, through the Rust-specific `M.rust(bufnr)` function.
+Rust keymaps are defined in `lua/config/keymaps.lua` through the Rust-specific `M.rust(bufnr)` function.
 
-They are registered as **buffer-local normal-mode mappings** when the Rust `FileType` autocmd runs. They are not global mappings and do not appear in non-Rust buffers.
+They are registered as buffer-local normal-mode mappings when the Rust `FileType` autocmd runs. They are not global mappings and do not appear in non-Rust buffers.
 
 | Mode | Key | Command | Description |
 |---|---|---|---|
@@ -386,7 +368,7 @@ They are registered as **buffer-local normal-mode mappings** when the Rust `File
 
 The mappings dispatch to the native `:Cargo` command. They do not execute Cargo directly or duplicate its root-resolution and terminal logic.
 
-The mappings use available entries in the existing `<leader>c` namespace:
+The Rust mappings use the existing `<leader>c` namespace without overriding shared workflows:
 
 - `<leader>cd` remains the diagnostics workflow.
 - `<leader>cq` remains the diagnostics quickfix workflow.
@@ -394,13 +376,11 @@ The mappings use available entries in the existing `<leader>c` namespace:
 - `<leader>ca` remains the code-action workflow.
 - `<leader>ck` remains the signature-help workflow.
 
-The Rust mappings do not override these existing shared mappings.
-
 Do not define Rust keymaps inside `lua/langs/rust.lua` or `lua/config/rust.lua`.
 
-## 7. Optional features
+## 7. Optional features and formatting policy
 
-| Feature | Default | Current status |
+| Feature | Default | Status |
 |---|---:|---|
 | Clippy diagnostics | Disabled | Implemented as an opt-in rust-analyzer check command |
 | Native inlay hints | Disabled | Deferred; not implemented |
@@ -411,15 +391,7 @@ Do not define Rust keymaps inside `lua/langs/rust.lua` or `lua/config/rust.lua`.
 
 ### 7.1 Clippy
 
-Clippy is optional and controlled by:
-
-```lua
-tools = {
-    rust_clippy = false,
-}
-```
-
-When enabled and available, rust-analyzer uses:
+Clippy is optional. When enabled and available, rust-analyzer uses:
 
 ```lua
 check = {
@@ -437,27 +409,25 @@ check = {
 
 The implementation checks executable availability before enabling Clippy. It must not repeatedly launch a missing command.
 
-Do not introduce `nvim-lint`. Clippy diagnostics are collected through rust-analyzer's check mechanism.
+Clippy diagnostics are collected through rust-analyzer's check mechanism. Do not introduce `nvim-lint` for this integration.
 
 ### 7.2 Native inlay hints
 
 Native inlay hints are deferred.
 
-Do not document them as an implemented feature or add a configuration option until the implementation and its lifecycle have been designed.
+Do not document them as implemented or add a configuration option until their behavior and lifecycle have been designed and validated.
 
-### 7.3 Formatting policy
+### 7.3 Formatting
 
 Conform owns Rust formatting. Rust-analyzer formatting capabilities remain disabled.
 
-Do not add an automatic LSP formatting fallback for Rust.
+Do not add an automatic LSP formatting fallback or enable format-on-save specifically for Rust.
 
-## 8. Tree-sitter
+## 8. Tree-sitter integration
 
 The Rust pack declares the `rust` parser through the existing language registry.
 
-The existing Tree-sitter integration discovers parser metadata from enabled language packs and installs missing parsers when the corresponding filetype is opened.
-
-Rust support must not introduce a separate parser installation mechanism or require manual parser installation as the normal workflow.
+The shared Tree-sitter integration discovers parser metadata from language packs and manages parser installation and highlighting. Rust must not introduce a separate parser installation mechanism.
 
 Rust Tree-sitter support provides:
 
@@ -469,13 +439,11 @@ The `toml` parser remains owned by the existing data-language pack.
 
 ## 9. Automated tests
 
-Rust tests use the repository's existing validation conventions and focused scripts. They must not introduce a parallel plugin or test framework.
+Rust tests follow the repository's existing validation conventions. They do not introduce a parallel plugin or test framework.
 
 ### 9.1 Root-resolution tests
 
 `scripts/test-rust-roots.lua` validates root resolution using temporary project fixtures.
-
-The verified cases include:
 
 | Fixture | Expected result | Status |
 |---|---|---|
@@ -495,9 +463,9 @@ Temporary directories are cleaned up through the test cleanup pattern.
 - Explicit project edition arguments.
 - Workspace-inherited edition arguments.
 - The configured fallback edition.
-- The final rustfmt argument list.
+- The final `rustfmt` argument list.
 
-All edition validation scenarios passed. The workspace fixture produced the expected inherited edition argument. The earlier expectation of a fallback argument for that fixture was corrected.
+All edition validation scenarios passed. The workspace fixture produced the expected inherited edition argument. The earlier incorrect fallback expectation was corrected.
 
 ### 9.3 LSP tests
 
@@ -508,9 +476,7 @@ All edition validation scenarios passed. The workspace fixture produced the expe
 - Document formatting is disabled.
 - Range formatting is disabled.
 
-The test asserts the root directory rather than merely printing it.
-
-The formatting assertions inspect the attached client's effective capabilities after the Rust attachment behavior has run.
+The test asserts the root directory rather than merely printing it. Formatting assertions inspect the attached client's effective capabilities after the Rust attachment behavior has run.
 
 ### 9.4 Clippy tests
 
@@ -524,25 +490,25 @@ The formatting assertions inspect the attached client's effective capabilities a
 
 `scripts/test-rust-parser.lua` verifies that:
 
-- The enabled Rust pack contributes the parser mapping.
+- The Rust pack contributes the parser mapping.
 - The existing Tree-sitter lifecycle installs the missing Rust parser.
 - The parser can be loaded.
 - Rust source can be parsed.
 - Highlighting can be activated.
 
-These tests exercise the existing automatic installation lifecycle rather than manually installing the parser.
+These tests exercise the existing parser lifecycle rather than manually installing the parser.
 
 ### 9.6 Configuration, buffer, and keymap tests
 
 Validation covers:
 
-- The Rust pack is enabled through the existing language configuration.
-- The registry uses its actual metadata schema.
+- The registry discovers and initializes the Rust pack.
+- The registry consumes the pack's actual metadata schema.
 - The native LSP configuration is registered.
 - The Rust filetype is recognized.
 - Conform registers `rustfmt`.
 - Rust buffer-local options are applied.
-- The `:Cargo` command is registered only when Rust support is enabled.
+- The `:Cargo` command is registered through the Rust integration.
 - Shared LSP keymaps continue to attach.
 - All four Rust Cargo mappings are registered in Rust buffers.
 - The mappings are buffer-local and isolated from non-Rust buffers.
@@ -550,40 +516,40 @@ Validation covers:
 
 The verified mappings are:
 
-| Key | Expected right-hand side | Verified description |
+| Key | Expected right-hand side | Description |
 |---|---|---|
-| `<leader>cr` | `<cmd>Cargo run<CR>` | `Rust: Run project` |
-| `<leader>cb` | `<cmd>Cargo build<CR>` | `Rust: Build project` |
-| `<leader>ct` | `<cmd>Cargo test<CR>` | `Rust: Run tests` |
-| `<leader>cc` | `<cmd>Cargo check<CR>` | `Rust: Check project` |
+| `<leader>cr` | `<cmd>Cargo run<CR>` | Rust: Run project |
+| `<leader>cb` | `<cmd>Cargo build<CR>` | Rust: Build project |
+| `<leader>ct` | `<cmd>Cargo test<CR>` | Rust: Run tests |
+| `<leader>cc` | `<cmd>Cargo check<CR>` | Rust: Check project |
 
-Offline tests do not require a running Rust toolchain or network access unless the test is explicitly an integration test.
+Offline tests do not require a running Rust toolchain or network access unless explicitly identified as integration tests.
 
 ## 10. Integration validation
 
 Integration validation was completed with the external Rust toolchain available to the Neovim process.
 
-On Windows, compiler and linker discovery was investigated as part of the toolchain review. The separate installation guide owns the system prerequisites and records the remaining shell-discovery limitation.
+On Windows, compiler and linker discovery was also investigated. The separate Windows installation guide owns system prerequisites and records the remaining shell-discovery limitation.
 
-### 10.1 Validate LSP attachment and root resolution
+### 10.1 LSP attachment and root resolution
 
 Validation covered standalone crates and workspace projects.
 
 The checks confirmed:
 
-- `rust-analyzer` starts successfully.
-- The client attaches to the buffer.
-- The resolved root matches the Cargo project root.
+- rust-analyzer starts successfully.
+- The client attaches to the Rust buffer.
+- The resolved root matches the expected Cargo project root.
 - Document and range formatting capabilities are disabled.
 - Workspace member files resolve to the expected workspace root.
 
-### 10.2 Validate diagnostics and language intelligence
+### 10.2 Diagnostics and language intelligence
 
 Rust-analyzer diagnostics and the existing shared LSP workflows were included in integration validation.
 
 The implementation retains the shared workflows for hover, definition navigation, references, rename, code actions, and diagnostics.
 
-### 10.3 Validate formatting
+### 10.3 Formatting
 
 Formatting validation used:
 
@@ -599,10 +565,10 @@ The checks confirmed:
 - Explicit and workspace-inherited edition handling works for the tested fixtures.
 - The configured fallback edition is used when no project edition is available.
 - The formatter preserves stdin/stdout behavior.
-- The output is correctly formatted.
+- The resulting output is correctly formatted.
 - Rust-analyzer formatting is not invoked.
 
-### 10.4 Validate Cargo execution
+### 10.4 Cargo execution
 
 Cargo validation covered:
 
@@ -622,9 +588,9 @@ The checks confirmed:
 - Completed output remains available.
 - Missing-project handling reports the absence of a Cargo project.
 
-The four Rust buffer-local mappings were also verified to dispatch to the corresponding native `:Cargo` commands.
+The four Rust buffer-local mappings were also verified to dispatch to their corresponding native `:Cargo` commands.
 
-### 10.5 Validate optional Clippy
+### 10.5 Optional Clippy
 
 Clippy validation confirmed that:
 
@@ -632,9 +598,9 @@ Clippy validation confirmed that:
 - The Clippy check command is selected when enabled and available.
 - Disabling the option restores the normal `check` command.
 
-### 10.6 Windows environment validation
+### 10.6 Windows toolchain environment
 
-Windows toolchain validation covered discovery and availability of:
+Windows validation covered discovery and availability of:
 
 - `rust-analyzer`
 - `rustfmt`
@@ -647,15 +613,13 @@ The Rust executables were available to the tested PowerShell environment. The MS
 
 However, `cl.exe` and `link.exe` were not discoverable through the current PowerShell `PATH`, including after the Visual Studio developer-shell initialization script displayed its startup banner. The Visual C++ workload was also not confirmed by the `vswhere` workload query.
 
-A clean Cargo test project built, tested, and ran successfully. This confirms the tested Cargo workflow but does not establish direct MSVC executable discovery for every native dependency or build script.
+A clean Cargo test project built, tested, and ran successfully. This confirms the tested Cargo workflow, but it does not establish direct MSVC executable discovery for every native dependency or build script.
 
 Do not hardcode Visual Studio installation paths in the Rust language pack. Environment initialization belongs to operating-system and toolchain setup.
 
-## 11. Validation and acceptance status
+## 11. Validation and acceptance
 
 ### 11.1 Verified implementation behavior
-
-The following implementation and integration checks passed:
 
 | Area | Validation | Result |
 |---|---|---|
@@ -664,24 +628,24 @@ The following implementation and integration checks passed:
 | Project markers | `rust-project.json` resolution | Passed |
 | LSP | rust-analyzer attachment and root assertion | Passed |
 | LSP formatting | Document and range formatting disabled | Passed |
-| LSP settings | Cargo build scripts and procedural macros enabled; all features disabled | Passed |
+| LSP settings | Build scripts and procedural macros enabled; all features disabled | Passed |
 | Clippy | Optional check-command selection | Passed |
-| Rust formatter | Conform formatter resolution and 2024 fallback | Passed |
+| Rust formatter | Conform formatter resolution and fallback edition | Passed |
 | Edition handling | Explicit, workspace-inherited, and fallback edition arguments | Passed |
 | Buffer settings | Rust indentation and folding options | Passed |
 | Rust keymaps | Four buffer-local mappings and command targets | Passed |
 | Keymap isolation | Rust mappings absent from non-Rust buffers | Passed |
 | Tree-sitter | Automatic parser installation and parsing | Passed |
 | Cargo helper | Root resolution, command execution, and terminal output | Passed |
-| Windows toolchain | Rust executables, MSVC files, and Windows SDK discovery reviewed | Passed |
+| Windows toolchain | Rust executables, MSVC files, and Windows SDK discovery reviewed | Passed, with shell-discovery limitation |
 | Static validation | StyLua, syntax check, and whitespace validation | Passed |
 | Documentation | Implementation and architecture review | Passed |
 
-The Windows toolchain result records successful discovery of the required files and tools. It does not mean that direct `cl.exe` and `link.exe` discovery through the current PowerShell `PATH` has been resolved.
+The Windows result records successful discovery of the required tools and files. It does not mean direct `cl.exe` and `link.exe` discovery through the tested PowerShell `PATH` has been resolved.
 
 ### 11.2 Repository validation
 
-The repository validation commands completed successfully:
+The following repository validation commands completed successfully:
 
 ```powershell
 stylua --check .
@@ -691,19 +655,19 @@ git diff --check
 
 Tests that depend on the actual repository configuration were run with the repository's `init.lua`.
 
-### 11.3 Validation and acceptance status
+### 11.3 Acceptance status
 
 All Rust implementation tests, integration checks, design reviews, and documentation reviews have been completed successfully.
 
 - [x] Validate explicit and workspace-inherited Rust edition handling.
-- [x] Verify Cargo process exit-status reporting requirements.
+- [x] Verify Cargo process exit-status requirements.
 - [x] Complete the Windows toolchain discovery review.
 - [x] Review the final documentation against the implementation.
-- [x] Complete the Stage 13 acceptance review.
+- [x] Complete the Stage 13 Rust acceptance review.
 
-**Status:** Rust support validation is complete. Stage 13 Rust support is accepted.
+**Rust support status: Accepted.**
 
-No further Rust tests or validation runs are required for this accepted implementation unless the scope or implementation changes.
+No further Rust tests or validation runs are required for this accepted implementation unless its scope or implementation changes.
 
 The remaining MSVC shell-discovery limitation belongs to the external Windows toolchain environment. It does not reopen the accepted Neovim Rust integration.
 
@@ -720,8 +684,8 @@ The remaining MSVC shell-discovery limitation belongs to the external Windows to
 | Clippy diagnostics do not appear | Clippy unavailable, disabled, or server not reconfigured | Check the optional component and effective rust-analyzer setting |
 | Formatting uses the LSP | Rust formatting capabilities remain enabled | Inspect the attached client's formatting capabilities |
 | Cargo command cannot find a project | Current buffer is outside a Cargo project | Inspect the Rust root resolver result |
-| Cargo command uses the wrong directory | Root resolution is incorrect | Check the root helper against the workspace fixture |
-| Cargo build cannot find the linker on Windows | MSVC environment is unavailable to the build process | Follow the Windows installation guide and check the shell environment |
+| Cargo command uses the wrong directory | Root resolution is incorrect | Check the root helper against a workspace fixture |
+| Cargo build cannot find the linker on Windows | MSVC environment is unavailable to the build process | Follow the Windows installation guide and inspect the shell environment |
 
 Useful Neovim diagnostics:
 
@@ -761,7 +725,7 @@ For rust-analyzer logging, set `RA_LOG` before starting Neovim using the syntax 
 | Linter | Clippy through rust-analyzer, optional |
 | Linting plugin | No nvim-lint |
 | Workspace handling | Cargo workspace root resolution |
-| Edition handling | Explicit, workspace-inherited, and fallback edition handling validated |
+| Edition handling | Explicit, workspace-inherited, and fallback edition handling |
 | Cargo execution | Native terminal workflow through `:Cargo` |
 | Cargo keymaps | Centralized, Rust-buffer-local mappings |
 | Inlay hints | Deferred |
@@ -771,7 +735,7 @@ For rust-analyzer logging, set `RA_LOG` before starting Neovim using the syntax 
 | New plugins | None |
 | Tool installation | Separate installation guide; never during startup |
 
-### Deferred functionality
+### 13.1 Deferred functionality
 
 The following remain outside the accepted Stage 13 Rust core-pack implementation:
 
@@ -784,7 +748,7 @@ The following remain outside the accepted Stage 13 Rust core-pack implementation
 - Full TOML parsing inside Rust helpers.
 - Automatic format-on-save unless separately approved through the global formatting policy.
 
-Debugging belongs to Stage 14. Do not pull it into Stage 13.
+Debugging belongs to Stage 14 and must not be pulled into the Stage 13 Rust implementation.
 
 ## 14. References
 

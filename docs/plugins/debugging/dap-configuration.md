@@ -1,4 +1,4 @@
- # Debugging (DAP)
+# Debugging (DAP)
 
 ## Status
 
@@ -6,7 +6,7 @@
 
 The native-first Neovim Debug Adapter Protocol (DAP) integration is implemented and operational for the currently supported workflows.
 
-The following have been successfully configured and tested:
+The following components and workflows have been configured and tested:
 
 - Core `nvim-dap` initialization.
 - Centralized debugger adapter registration.
@@ -22,7 +22,7 @@ The following have been successfully configured and tested:
 
 **Interactive validation:** All nine recorded DAP tests passed.
 
-The current implementation is validated in the existing Windows Neovim environment. Linux and macOS remain unverified.
+The current implementation has been validated in the existing Windows Neovim environment. Linux and macOS remain unverified.
 
 Plugin selection is final. Remaining work concerns additional language integrations, external dependency documentation, automated regression coverage, and cross-platform validation—not further plugin evaluation.
 
@@ -32,7 +32,7 @@ Plugin selection is final. Remaining work concerns additional language integrati
 
 Establish a modular, native-first debugging environment for Neovim using the Debug Adapter Protocol (DAP).
 
-The integration must provide:
+The integration is intended to provide:
 
 - Breakpoint management.
 - Debug session lifecycle management.
@@ -44,35 +44,37 @@ The integration must provide:
 - Explicit external dependency management.
 - Automated smoke validation and documented interactive tests.
 
-**Minimum supported Neovim:** 0.12  
+**Minimum supported Neovim:** 0.12.0
 **Documentation target:** 0.13
+
+Cross-platform support is an architectural objective. It must not be interpreted as verified platform compatibility until the relevant tests have passed.
 
 ---
 
 ## 2. Architecture and boundaries
 
-The debugging integration remains independent of the LSP configuration.
+The debugging integration is independent of the LSP configuration.
 
-It follows the existing native-first configuration architecture and uses the separation between plugin declarations, shared configuration modules, language-specific configurations, and centralized keymaps.
+It follows the project's native-first configuration architecture and separates plugin declarations, shared DAP configuration, language-specific configurations, centralized keymaps, and external dependencies.
 
-### Component responsibilities
+### 2.1 Component responsibilities
 
 | Component | Responsibility |
 |---|---|
 | `nvim-dap` | Core DAP client and debugging sessions |
 | `nvim-dap-ui` | Debugging interface |
-| `nvim-nio` | Required asynchronous dependency for DAP UI |
+| `nvim-nio` | Asynchronous dependency required by DAP UI |
 | `nvim-dap-virtual-text` | Inline variable and expression information |
 | `lua/config/dap/adapters.lua` | Shared debugger adapter definitions |
-| `lua/config/dap/setup.lua` | DAP initialization, adapter registration, UI, and language setup |
+| `lua/config/dap/setup.lua` | DAP initialization, adapter registration, UI configuration, and implemented language setup |
 | `lua/langs/lua/dap.lua` | Neovim Lua debugging configurations |
 | `lua/langs/c/dap.lua` | C debugging configurations |
 | `lua/langs/cpp/dap.lua` | C++ debugging configurations |
-| `lua/config/keymaps.lua` | All user-facing DAP keymaps |
+| `lua/config/keymaps.lua` | Centralized user-facing DAP keymaps |
 | External dependencies | Debugger executables, runtimes, and adapter packages |
 | Smoke tests | Configuration and integration validation |
 
-The language-pack entry points are separate from their DAP feature modules:
+Language-pack entry points are separate from their DAP feature modules:
 
 - `lua/langs/c/c.lua`
 - `lua/langs/cpp/cpp.lua`
@@ -80,19 +82,19 @@ The language-pack entry points are separate from their DAP feature modules:
 
 The integration does not introduce another plugin manager or silently install external dependencies.
 
-All user-facing keymaps remain centralized in:
+All user-facing DAP keymaps remain centralized in:
 
 ```text
 lua/config/keymaps.lua
 ```
 
-### Architectural principles
+### 2.2 Architectural principles
 
 - Keep plugin declarations separate from DAP configuration.
 - Keep adapter definitions separate from language launch configurations.
 - Keep shared adapter registration centralized.
 - Avoid duplicate adapter registration.
-- Do not introduce another plugin-management framework.
+- Use the existing `vim.pack` architecture.
 - Avoid unnecessary abstraction layers.
 - Keep debugger executables and runtimes independent of Neovim plugin installation.
 - Implement language-specific modules incrementally, based on validated debugging workflows.
@@ -115,17 +117,15 @@ Plugin selection is finalized. No plugin is awaiting evaluation.
 | `nvim-dap-virtual-text` | [theHamsta/nvim-dap-virtual-text](https://github.com/theHamsta/nvim-dap-virtual-text) | Approved |
 | OSV | [jbyuki/one-small-step-for-vimkind](https://github.com/jbyuki/one-small-step-for-vimkind) | Approved |
 
-The implementation uses the existing `vim.pack` architecture.
+The implementation uses the existing `vim.pack` architecture. Plugin declarations are maintained in the project's staged plugin configuration.
 
-The plugin declarations are maintained in the existing staged plugin configuration.
-
-Approval does not automatically mean that an integration has been implemented or validated. Each plugin and external dependency must be evaluated against its actual role in the configuration.
+Approval does not automatically mean an integration has been implemented or validated. Each plugin and external dependency must be evaluated against its actual role in the configuration.
 
 ---
 
 ## 4. Language debugger selection
 
-The debugger choices are finalized.
+Debugger choices are finalized.
 
 | Language | Debugger or adapter | Current status |
 |---|---|---|
@@ -136,17 +136,17 @@ The debugger choices are finalized.
 | JavaScript/TypeScript | `vscode-js-debug` | Planned |
 | PowerShell | PowerShell Editor Services | Planned |
 | Go | Delve | Planned; optional integration |
-| Standalone Lua | EmmyLua DAP | Planned |
+| Standalone Lua | EmmyLua DAP | Selected; implementation outstanding |
 | Neovim Lua | OSV | Implemented and tested |
 | Bash | Bash Debug | Planned |
 
-C and C++ use the same centrally registered LLDB adapter. Their language launch configurations are maintained in separate language-specific DAP modules.
+C and C++ use the same centrally registered LLDB adapter. Their launch configurations are maintained in separate language-specific DAP modules.
 
-Rust is intended to reuse the LLDB adapter, but its launch configuration has not yet been implemented.
+Rust is intended to reuse LLDB, but its launch configuration has not yet been implemented.
 
-OSV is specifically for Lua code running inside Neovim. It is not a replacement for a standalone Lua debugger.
+OSV specifically debugs Lua code running inside Neovim. It is not a replacement for a standalone Lua debugger.
 
-The selected debugger integrations must be implemented and validated individually. Compatibility differences between operating systems must be handled in the relevant adapter or platform-specific configuration.
+Each selected integration must be implemented and validated individually. Compatibility differences between operating systems must be handled in the relevant adapter or platform-specific configuration.
 
 ---
 
@@ -188,7 +188,7 @@ require("osv").launch({
 
 The debugging client attaches using the `nlua` adapter.
 
-The current language configuration is:
+The language configuration is maintained in:
 
 ```text
 lua/langs/lua/dap.lua
@@ -259,13 +259,13 @@ The shared adapter is defined in:
 lua/config/dap/adapters.lua
 ```
 
-The adapter registration is owned by:
+Adapter registration is owned by:
 
 ```text
 lua/config/dap/setup.lua
 ```
 
-The language-specific launch configurations are maintained separately:
+Language-specific launch configurations are maintained separately:
 
 ```text
 lua/langs/c/dap.lua
@@ -335,9 +335,7 @@ The validation confirmed:
 - Execution control.
 - Successful debugging sessions.
 
-The current implementation is validated in the existing Windows environment.
-
-Linux and macOS validation remain outstanding.
+The current implementation is validated in the existing Windows environment. Linux and macOS validation remain outstanding.
 
 ---
 
@@ -377,7 +375,7 @@ This represents the C, C++, and Lua DAP architecture. Other existing language pa
 
 | File | Responsibility |
 |---|---|
-| `lua/plugins/dap.lua` | Install DAP plugins |
+| `lua/plugins/dap.lua` | Declares DAP plugins |
 | `lua/config/dap/adapters.lua` | Defines shared debugger adapters |
 | `lua/config/dap/setup.lua` | Initializes DAP, registers adapters, configures UI, and loads implemented DAP modules |
 | `lua/langs/c/c.lua` | C language-pack entry point |
@@ -387,7 +385,7 @@ This represents the C, C++, and Lua DAP architecture. Other existing language pa
 | `lua/langs/lua/lua.lua` | Lua language-pack entry point |
 | `lua/langs/lua/dap.lua` | Defines OSV debugging configurations |
 | `lua/config/keymaps.lua` | Defines centralized debugging keymaps |
-| `lua/langs/init.lua` | Discovers language packs and aggregates enabled language metadata |
+| `lua/langs/init.lua` | Discovers language packs and aggregates language metadata |
 | `init.lua` | Controls startup and module loading |
 
 The shared DAP setup is invoked through:
@@ -444,7 +442,7 @@ lua/langs/lua/dap.lua
 
 These DAP modules are loaded independently by `config.dap.setup`.
 
-The registry does not discover or load DAP feature modules.
+The language registry does not discover or load DAP feature modules.
 
 Language activation remains controlled by:
 
@@ -720,7 +718,7 @@ For each implemented debugger, verify:
 6. Expression evaluation.
 7. Continue and termination.
 8. Process cleanup.
-9. No orphaned debugger processes.
+9. Absence of orphaned debugger processes.
 
 For OSV, verify the two-instance workflow.
 
@@ -804,143 +802,4 @@ Implementation proceeds incrementally. The core DAP architecture and initial lan
 - Introduce language modules under `lua/langs/`.
 - Maintain the C language pack in `lua/langs/c/c.lua`.
 - Maintain the C DAP configuration in `lua/langs/c/dap.lua`.
-- Maintain the C++ language pack in `lua/langs/cpp/cpp.lua`.
-- Maintain the C++ DAP configuration in `lua/langs/cpp/dap.lua`.
-- Maintain Lua configurations in `lua/langs/lua/dap.lua`.
-- Reuse the shared LLDB adapter for C and C++.
-- Validate adapter registration and language configuration loading.
-- Keep language-pack discovery separate from DAP feature-module loading.
 
-Outstanding:
-
-- Rust language configuration.
-- Additional native debugger validation on Linux and macOS.
-
-**Exit criteria:** The shared adapter architecture works with all currently implemented native language integrations.
-
-### Phase 04 — Remaining language integrations
-
-**Status: Outstanding**
-
-- Implement Python with debugpy.
-- Implement JavaScript and TypeScript with vscode-js-debug.
-- Implement PowerShell with PowerShell Editor Services.
-- Implement Go with Delve as an optional integration.
-- Implement standalone Lua with EmmyLua DAP.
-- Implement Bash Debug.
-
-OSV is already implemented and tested.
-
-Each additional integration must have explicit dependencies, launch configurations, diagnostics, and interactive validation.
-
-**Exit criteria:** Each implemented integration passes its applicable interactive tests. Unimplemented integrations remain explicitly outstanding.
-
-### Phase 05 — External dependencies
-
-**Status: Partially complete**
-
-- Document LLDB installation and executable discovery.
-- Document debugger installation for remaining integrations.
-- Pin external adapter versions where applicable.
-- Add explicit path overrides.
-- Validate executable discovery.
-- Add platform-specific resolution.
-- Verify native module compatibility.
-- Document required runtimes and supporting utilities.
-
-**Exit criteria:** External dependencies can be discovered and validated without automatic installation or user-specific hard-coded paths.
-
-### Phase 06 — UI and workflow integration
-
-**Status: Complete for the current implementation**
-
-- Configure `nvim-dap-ui`.
-- Integrate `nvim-nio`.
-- Configure `nvim-dap-virtual-text`.
-- Validate UI startup and shutdown.
-- Validate breakpoint signs and debugging highlights.
-- Validate centralized keymaps.
-- Verify terminal and window behavior.
-- Confirm that DAP remains independent of LSP.
-
-**Exit criteria:** Current UI lifecycle and editor workflow integration work without disrupting existing configuration behavior.
-
-### Phase 07 — Platform validation
-
-**Status: Outstanding**
-
-- Validate Windows native debugger integrations.
-- Validate Windows and WSL Bash integration.
-- Test Linux.
-- Test macOS and Homebrew Bash.
-- Verify debugger process cleanup.
-- Record platform-specific limitations.
-
-**Exit criteria:** Each tested platform has documented results. Untested platforms remain unverified.
-
-### Phase 08 — Regression and closeout
-
-**Status: Outstanding**
-
-- Run syntax validation.
-- Run formatting checks.
-- Run the complete smoke suite.
-- Run the dedicated DAP smoke suite.
-- Complete interactive debugging tests.
-- Update documentation and plugin inventory.
-- Record verified platform coverage.
-
-**Exit criteria:** All Stage 31 completion criteria are satisfied.
-
----
-
-## 13. Completion criteria
-
-Stage 31 must not be marked complete until:
-
-- All approved plugins are integrated.
-- The core DAP configuration loads without errors.
-- Required adapters are registered correctly.
-- All selected language configurations are implemented or explicitly excluded from the supported scope.
-- External dependencies are documented and discoverable.
-- Debug sessions can launch or attach successfully.
-- Breakpoints, stepping, inspection, evaluation, and termination work.
-- UI lifecycle behavior is correct.
-- No keymap collisions remain.
-- Windows, Linux, and macOS validation results are documented.
-- Bash WSL path mapping and process cleanup are verified.
-- EmmyLua executable and native module compatibility are verified.
-- OSV two-instance debugging is verified.
-- Static checks and smoke tests pass.
-
-Do not mark an integration as complete based only on successful module loading.
-
-The current C, C++, and OSV integrations have passed interactive validation. That does not imply that the remaining language integrations are complete.
-
----
-
-## 14. Closeout
-
-**Stage:** 31 — Debugging (DAP)
-
-**Configuration module:** `lua/plugins/dap.lua`
-
-**Closeout tag:** `debugging`
-
-**Current status:** Core implementation validated; additional integrations and cross-platform validation outstanding.
-
-The existing DAP architecture is retained.
-
-The current implementation successfully provides:
-
-- Shared DAP initialization.
-- Centralized LLDB and OSV adapter registration.
-- Independent C and C++ language directories and DAP configurations.
-- Neovim Lua debugging.
-- DAP UI and virtual-text integration.
-- Centralized debugging keymaps.
-- Successful interactive validation of all nine recorded tests.
-
-Remaining work concerns additional language integrations, external dependency documentation, automated regression coverage, and platform validation.
-
-No additional plugin evaluation or premature architectural restructuring is required.

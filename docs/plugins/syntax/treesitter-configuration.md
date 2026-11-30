@@ -2,21 +2,21 @@
 
 ## Overview
 
-The Neovim configuration uses the native Tree-sitter APIs for syntax parsing and highlighting, with `nvim-treesitter` providing parser installation and query management.
+The Neovim configuration uses Neovim's native Tree-sitter APIs for parser loading and syntax highlighting, with `nvim-treesitter` providing parser installation and query management.
 
 The integration follows three principles:
 
 - **Native-first:** Use Neovim's built-in `vim.treesitter` APIs for parser loading and highlighting.
 - **Language-pack ownership:** Language packs declare their primary parsers and additional parser dependencies.
-- **On-demand installation:** Install missing parsers when a buffer with the corresponding filetype opens.
+- **On-demand installation:** Request missing parsers when a buffer with the corresponding filetype opens.
 
-The implementation lives in:
+The implementation is maintained in:
 
 ```text
 lua/plugins/treesitter.lua
 ```
 
-Language-specific parser metadata lives in:
+Language-specific parser metadata is maintained in:
 
 ```text
 lua/langs/
@@ -31,10 +31,10 @@ The configuration separates plugin management, parser metadata, parser installat
 | `vim.pack` | Installs and manages the `nvim-treesitter` plugin. |
 | `nvim-treesitter` | Provides parser installation and query management. |
 | `lua/langs/` | Declares parser ownership and filetype mappings. |
-| `lua/plugins/treesitter.lua` | Coordinates parser validation, installation, and highlighting. |
+| `lua/plugins/treesitter.lua` | Coordinates metadata validation, parser availability, installation, and highlighting. |
 | `vim.treesitter` | Loads parsers and starts native syntax highlighting. |
 
-The plugin is loaded eagerly. Parser installation remains on demand.
+The plugin is loaded eagerly, while parser installation is performed on demand.
 
 ## Plugin initialization
 
@@ -63,7 +63,7 @@ This keeps parser binaries in Neovim's data directory rather than inside the con
 
 Windows parser installation requires suitable archive and compiler tools.
 
-The configuration provides two environment checks before initializing Tree-sitter.
+Before initializing Tree-sitter, the configuration performs two environment checks.
 
 ### TAR availability
 
@@ -73,7 +73,9 @@ If Windows is detected and `tar` is unavailable through `PATH`, the configuratio
 %WINDIR%\System32\tar.exe
 ```
 
-When available, its directory is added to the current Neovim process's `PATH`.
+When the executable exists, its directory is added to the current Neovim process's `PATH`.
+
+This is a process-level adjustment. It does not modify the persistent Windows environment or install another archive utility.
 
 ### GCC compiler selection
 
@@ -89,13 +91,16 @@ end
 
 An existing `CC` setting is preserved.
 
-These checks prepare the environment for parser installation. They do not install system dependencies.
+These checks prepare the environment for parser installation. They do not install system dependencies or guarantee that every parser can be compiled successfully.
 
 ## Language-pack metadata
 
 Tree-sitter metadata belongs to enabled language packs.
 
-The registry exposes two fields consumed by the Tree-sitter integration.
+The language registry exposes two fields consumed by the Tree-sitter integration:
+
+- `parser_by_filetype`
+- `parser_dependencies_by_filetype`
 
 ### Primary parser mapping
 
@@ -109,7 +114,7 @@ parser_by_filetype = {
 }
 ```
 
-The primary parser is the parser passed to:
+The primary parser is passed to:
 
 ```lua
 vim.treesitter.start(buf, parser)
@@ -119,7 +124,7 @@ Each filetype maps to one primary parser.
 
 ### Additional parser dependencies
 
-Some languages require additional parsers for inline syntax or injections.
+Some languages require additional parsers for inline syntax or injected language content.
 
 The `parser_dependencies_by_filetype` field declares these dependencies:
 
@@ -131,7 +136,7 @@ parser_dependencies_by_filetype = {
 }
 ```
 
-Dependencies are installed and made available to Tree-sitter, but they are not started as primary buffer parsers.
+Dependencies are installed and made available to Tree-sitter, but they are not started as the buffer's primary parser.
 
 ### Markdown example
 
@@ -142,7 +147,7 @@ Markdown uses two complementary parsers:
 | `markdown` | Primary block-level Markdown parsing. |
 | `markdown_inline` | Additional inline Markdown parsing. |
 
-The language pack declares both responsibilities:
+The language pack declares both requirements:
 
 ```lua
 parser_by_filetype = {
@@ -156,13 +161,13 @@ parser_dependencies_by_filetype = {
 },
 ```
 
-This distinction preserves the single-primary-parser contract while supporting additional parsing requirements.
+This preserves the single-primary-parser contract while supporting additional parsing requirements.
 
 ### Metadata ownership
 
 Only enabled language packs contribute metadata to the registry.
 
-The Tree-sitter integration collects:
+The Tree-sitter integration collects the two fields:
 
 ```lua
 local langs = require("langs")
@@ -180,16 +185,20 @@ The `parsers` inventory field found in some language packs is not currently cons
 
 ## Metadata validation
 
-The configuration validates registry metadata before creating its `FileType` autocmd.
+The configuration validates registry metadata before registering its `FileType` autocmd.
 
-Primary parser mappings must have:
+### Primary parser mappings
 
-- Non-empty string filetype keys.
-- Non-empty string parser names.
+Each primary parser mapping must contain:
 
-Additional parser dependencies must have:
+- A non-empty string filetype key.
+- A non-empty string parser name.
 
-- Non-empty string filetype keys.
+### Additional parser dependencies
+
+Each dependency mapping must contain:
+
+- A non-empty string filetype key.
 - A corresponding primary parser mapping.
 - A non-empty list of parser names.
 - Non-empty string entries.
@@ -218,19 +227,19 @@ A parser is considered available only when a matching parser file exists and Neo
 local ok = pcall(vim.treesitter.language.add, parser)
 ```
 
-This avoids unnecessary installation requests and verifies that the parser can actually be loaded.
+Checking both the runtime file and the native loading operation avoids unnecessary installation requests and helps identify parser files that cannot be loaded.
 
 ## On-demand installation
 
-The configuration creates a `FileType` autocmd for the filetypes declared by enabled language packs.
+The configuration registers a `FileType` autocmd for filetypes declared by enabled language packs.
 
 When a matching buffer opens, the callback:
 
-1. Resolves its filetype.
+1. Resolves the buffer's filetype.
 2. Retrieves its primary parser.
 3. Ensures the primary parser is available.
 4. Requests installation of additional parser dependencies.
-5. Starts highlighting with the primary parser.
+5. Starts highlighting with the primary parser when it becomes available.
 
 The primary parser and its dependencies share the same installation mechanism.
 
@@ -258,7 +267,7 @@ for _, dependency in ipairs(parser_dependencies[filetype] or {}) do
 end
 ```
 
-This installs the dependency without starting it as the buffer's primary parser.
+This makes the dependency available without starting it as the buffer's primary parser.
 
 ## Asynchronous installation tracking
 
@@ -284,7 +293,7 @@ When an installation is already pending, subsequent requests reuse its state.
 
 A primary-parser request takes precedence over a dependency-only request for the same buffer.
 
-This allows one parser installation to satisfy multiple consumers without creating duplicate installation jobs.
+This allows one installation to satisfy multiple consumers without creating duplicate installation jobs.
 
 ### Installation polling
 
@@ -304,15 +313,17 @@ If installation does not complete within the retry window, the configuration cle
 
 ### Error handling
 
-The implementation uses protected calls around parser installation and highlighting.
+The implementation uses protected calls around parser installation and highlighting operations.
 
 Failures produce notifications containing the parser name and error details.
 
-This covers:
+The error-handling paths cover:
 
 - Installation request failures.
 - Parser installation timeouts.
 - Highlighting startup failures.
+
+This keeps parser failures visible without silently treating unsuccessful installation requests as successful.
 
 ## Runtime lifecycle
 
@@ -365,12 +376,12 @@ Start highlighting     Do not start highlighting
       +----------+-----------+
                  |
                  v
-             Complete
+              Complete
 ```
 
 ## Design decisions
 
-### Why native Tree-sitter APIs?
+### Why use native Tree-sitter APIs?
 
 Neovim provides native parser loading and highlighting APIs.
 
@@ -422,7 +433,7 @@ Run:
 nvim --headless -l scripts/smoke.lua
 ```
 
-This verifies the existing configuration smoke-test suites.
+This runs the existing configuration smoke-test suites.
 
 ### Markdown parser verification
 
@@ -458,11 +469,17 @@ for _, parser in ipairs({
 end
 ```
 
-A successful syntax check alone does not prove parser installation or runtime highlighting. Both should be verified independently.
+A successful syntax check does not prove parser installation or runtime highlighting. Both must be verified independently.
 
 ## Scope and boundaries
 
-The Tree-sitter configuration owns parser installation, parser availability checks, and syntax highlighting activation.
+The Tree-sitter configuration owns:
+
+- Parser metadata consumption.
+- Parser availability checks.
+- On-demand parser installation requests.
+- Parser installation tracking.
+- Native syntax highlighting activation.
 
 It does not own:
 
@@ -477,18 +494,24 @@ Those responsibilities remain with their respective configuration modules.
 
 ## Final module ownership
 
+The relevant module boundaries are:
+
 ```text
 lua/
 ├── langs/
 │   ├── init.lua
-│   ├── markdown.lua
+│   ├── markdown/
+│   │   └── markdown.lua
 │   └── ...
+│
 └── plugins/
     └── treesitter.lua
 ```
 
-`lua/langs/` declares language-specific requirements.
+`lua/langs/` declares language-specific requirements through language-pack metadata.
 
 `lua/plugins/treesitter.lua` provides the shared parser installation and highlighting infrastructure.
+
+The language registry discovers and initializes language packs. The Tree-sitter integration consumes the metadata exposed by that registry; it does not discover language packs independently.
 
 This separation allows new language packs to declare parser requirements without adding language-specific installation logic to the shared Tree-sitter module.

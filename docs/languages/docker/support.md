@@ -10,14 +10,14 @@ Docker support follows the project's core principle:
 
 **Minimum installation. Compose the rest.**
 
-The implementation must preserve:
+The implementation preserves the following principles:
 
 - Native-first Neovim configuration.
 - Explicit external dependency management.
 - Modular language-pack ownership.
 - No silent installation of tools.
 - Reuse of existing shared infrastructure.
-- Windows compatibility as the primary validation target.
+- Windows as the primary validation platform.
 - Optional runtime dependencies that do not prevent basic editing.
 - Clear separation between editor dependencies and system-managed Docker infrastructure.
 
@@ -28,10 +28,10 @@ The implementation must preserve:
 The initial Docker editor baseline includes:
 
 - Dockerfile filetype detection.
-- Dockerfile Treesitter highlighting.
+- Dockerfile Tree-sitter highlighting.
 - Docker Language Server integration.
 - Docker Compose filetype detection.
-- Compose language-server integration.
+- Docker Language Server integration for Compose files.
 - Reuse of the existing YAML language pack.
 - Dockerfile formatting through `dockerfmt`.
 - Compose formatting through the existing Prettier integration.
@@ -50,7 +50,7 @@ The following capabilities remain independent of the core editor configuration:
 - Hadolint.
 - Docker Scout and other external image-analysis capabilities.
 
-Users may install these tools independently when they need the corresponding functionality.
+Users may install these tools independently when they require the corresponding functionality.
 
 Their absence must not prevent basic Dockerfile or Compose editing.
 
@@ -77,18 +77,18 @@ Docker support uses three independent dependency layers.
 
 These dependencies provide editor functionality without requiring Docker Engine.
 
-| Component | Tool | Status |
-|---|---|---|
-| Language server | Docker Language Server `v0.20.1` | Installed and validated |
-| LSP client | Native Neovim LSP | Validated |
-| Dockerfile parser | Treesitter `dockerfile` | Validated |
-| Compose parser | Existing Treesitter `yaml` | Validated |
-| Dockerfile formatter | `dockerfmt` `v0.6.0` | Installed and validated |
-| Compose formatter | Prettier | Existing integration preserved |
-| Configuration module | `lua/langs/docker.lua` | Implemented |
-| Windows installer | `scripts/core/windows/docker.ps1` | Implemented and tested |
+| Component | Tool | Version or implementation | Status |
+|---|---|---|---|
+| Language server | Docker Language Server | `v0.20.1` | Installed and validated |
+| LSP client | Native Neovim LSP | Native APIs | Validated |
+| Dockerfile parser | Tree-sitter | `dockerfile` | Validated |
+| Compose parser | Existing Tree-sitter integration | `yaml` | Validated |
+| Dockerfile formatter | `dockerfmt` | `v0.6.0` | Installed and validated |
+| Compose formatter | Prettier | Existing integration | Preserved and validated |
+| Language pack | `lua/langs/docker.lua` | Project module | Implemented |
+| Windows installer | `scripts/core/windows/docker.ps1` | PowerShell | Implemented and tested |
 
-These are the Docker-specific external tools managed by the current implementation.
+These are the Docker-specific external editor tools managed by the current implementation.
 
 ### 3.2. Docker CLI dependencies
 
@@ -136,7 +136,7 @@ The dependency relationships are:
 | Compose application startup | No | Yes | Yes |
 | Container lifecycle management | No | Yes | Yes |
 
-Some advanced Docker Language Server features may require Buildx, Docker tooling, BuildKit metadata, or external services. Those requirements must be documented at the feature level.
+Some advanced Docker Language Server features may require Buildx, Docker tooling, BuildKit metadata, or external services. Such requirements must be documented at the feature level.
 
 The absence of Docker Engine must not prevent basic editing.
 
@@ -148,7 +148,7 @@ The project uses the official Docker Language Server.
 
 Repository:
 
-https://github.com/docker/docker-language-server
+<https://github.com/docker/docker-language-server>
 
 Validated version:
 
@@ -168,7 +168,7 @@ Installation:
 go install github.com/docker/docker-language-server/cmd/docker-language-server@v0.20.1
 ```
 
-The installation must remain explicit and user-controlled.
+Installation remains explicit and user-controlled.
 
 The production dependency declaration must use the validated version rather than `@latest`.
 
@@ -225,13 +225,13 @@ Compose files use the language identifier:
 dockercompose
 ```
 
-The configuration must not attach Docker Language Server to ordinary YAML files.
+Docker Language Server must not attach to ordinary YAML files.
 
 ### 4.4. Optional server capabilities
 
 Docker Language Server provides additional capabilities involving Docker build tooling and image analysis.
 
-Features that depend on Buildx, BuildKit, Docker CLI integration, or external services must remain optional.
+Features that depend on Buildx, BuildKit, Docker CLI integration, or external services remain optional.
 
 Missing optional tooling must not prevent basic server startup or Dockerfile and Compose editing.
 
@@ -250,9 +250,9 @@ It manages only the installation of the two pinned Go-based editor tools:
 | Tool | Go module | Version |
 |---|---|---|
 | Docker Language Server | `github.com/docker/docker-language-server` | `v0.20.1` |
-| dockerfmt | `github.com/reteps/dockerfmt` | `v0.6.0` |
+| `dockerfmt` | `github.com/reteps/dockerfmt` | `v0.6.0` |
 
-The installer uses the Go toolchain and installs binaries into the Go binary directory.
+The installer uses the Go toolchain and installs binaries into the Go binary installation directory.
 
 ### 5.2. Prerequisites
 
@@ -280,7 +280,7 @@ The script:
 2. Validates the Go toolchain version.
 3. Determines the Go binary installation directory.
 4. Installs each tool using its pinned Go module version.
-5. Reads the installed executable's embedded module metadata.
+5. Reads the installed executable's embedded Go module metadata.
 6. Verifies that the installed module version matches the expected version.
 7. Reports the result for each tool.
 
@@ -330,7 +330,7 @@ go version -m <executable>
 
 It checks the embedded Go module path and version rather than relying on the executable's `--version` output.
 
-This is important because the validated tools do not expose their Go module release versions consistently through their version commands.
+This is necessary because the validated tools do not expose their Go module release versions consistently through their version commands.
 
 The installer must fail when it cannot confirm the expected module version.
 
@@ -349,17 +349,17 @@ These tools belong to the user's system-level development environment.
 
 Separate Docker CLI, Compose CLI, Engine, or Docker Desktop installation scripts are not required by the core `nvim-config` project.
 
-This boundary avoids turning a Neovim configuration repository into a Docker environment or container-runtime manager.
+This boundary prevents the Neovim configuration repository from becoming a Docker environment or container-runtime manager.
 
 ### 5.9. Future dependency manifest
 
-The future dependency manifest may describe Docker editor tools and their pinned versions.
+A future dependency manifest may describe Docker editor tools and their pinned versions.
 
 The manifest must distinguish editor dependencies from optional system-managed tools.
 
 It must not imply that the project installs or manages Docker runtime infrastructure.
 
-Manifest integration is intentionally deferred and is not part of the current installer implementation.
+Manifest integration is deferred and is not part of the current installer implementation.
 
 ## 6. Filetype Detection
 
@@ -389,14 +389,14 @@ Dockerfile detection uses Neovim's existing filetype support. The following name
 
 No additional Dockerfile filetype rules are required.
 
-## 7. Treesitter Integration
+## 7. Tree-sitter Integration
 
-Docker support reuses the existing Treesitter infrastructure.
+Docker support reuses the existing Tree-sitter infrastructure.
 
 | Filetype | Parser | Ownership |
 |---|---|---|
 | `dockerfile` | `dockerfile` | Docker support |
-| `yaml.docker-compose` | `yaml` | Existing data language pack |
+| `yaml.docker-compose` | `yaml` | Existing data-language pack |
 
 The Compose filetype maps to the existing YAML parser.
 
@@ -416,7 +416,7 @@ parser_by_filetype = {
 }
 ```
 
-Compose parser ownership remains with the data language pack.
+Compose parser ownership remains with the data-language pack.
 
 The project uses its existing on-demand parser installation workflow. Docker support must not introduce a separate parser installer.
 
@@ -450,7 +450,7 @@ dockerfmt
 
 Repository:
 
-https://github.com/reteps/dockerfmt
+<https://github.com/reteps/dockerfmt>
 
 Validated version:
 
@@ -484,7 +484,7 @@ Conform uses the formatter's standard input/output behavior to format the buffer
 
 ### 8.3. Compose formatting
 
-Compose formatting remains owned by the existing data language pack.
+Compose formatting remains owned by the existing data-language pack.
 
 The formatter mapping is:
 
@@ -499,9 +499,9 @@ The Docker pack must not register another Compose formatter.
 | Filetype | Formatter | Owner |
 |---|---|---|
 | `dockerfile` | `dockerfmt` | Docker language pack |
-| `yaml.docker-compose` | `prettier` | Data language pack |
+| `yaml.docker-compose` | `prettier` | Data-language pack |
 
-No competing Docker LSP formatting provider is registered for these workflows.
+No competing Docker Language Server formatting provider is registered for these workflows.
 
 ## 9. Docker Compose Validation
 
@@ -591,7 +591,7 @@ Hadolint remains optional and deferred.
 
 Repository:
 
-https://github.com/hadolint/hadolint
+<https://github.com/hadolint/hadolint>
 
 Before integration, the project must evaluate:
 
@@ -626,11 +626,11 @@ The pack must not duplicate:
 
 - General YAML language configuration.
 - Compose formatter configuration.
-- General Treesitter installation logic.
+- General Tree-sitter installation logic.
 - Global formatting policy.
 - External dependency installation logic.
 
-The existing data language pack owns shared YAML functionality.
+The existing data-language pack owns shared YAML functionality.
 
 The existing language registry owns pack discovery and metadata aggregation.
 
@@ -696,7 +696,7 @@ The project must not modify Docker authentication, daemon, or runtime configurat
 | YAML formatting capability disabled | Passed |
 | Docker LSP formatting provider absent | Passed |
 
-### 15.3. Filetype and Treesitter
+### 15.3. Filetype and Tree-sitter
 
 | Check | Result |
 |---|---|
@@ -743,7 +743,7 @@ Docker smoke tests must integrate with the existing smoke-test architecture.
 
 The mandatory editor tests should verify:
 
-- Docker language pack activation.
+- Docker language pack initialization.
 - Docker formatter metadata.
 - Docker parser metadata.
 - Docker Language Server registration.
@@ -775,78 +775,5 @@ The mandatory Docker editor baseline is complete when:
 4. Dockerfile filetype detection works.
 5. Compose filetype detection works.
 6. Ordinary YAML remains isolated from Docker Language Server.
-7. Dockerfile Treesitter integration works.
-8. Compose reuses the existing YAML parser.
-9. Dockerfile formatting works through Conform.
-10. Compose formatting remains functional through Prettier.
-11. Manual formatting works through `:Format`.
-12. Format-on-save remains disabled.
-13. Optional dependencies do not prevent basic editing.
-14. The language registry and smoke-test integration pass.
-15. Documentation reflects the implementation.
-16. No credentials or secrets are introduced.
-17. Docker runtime installation remains outside the project's responsibilities.
-
-Docker CLI, Compose CLI, Docker Engine, Docker Desktop, Buildx, Hadolint, and Bake are independently scoped capabilities. Their absence does not block completion of the core editor baseline.
-
-## 18. Final Architecture Summary
-
-| Area | Decision |
-|---|---|
-| Support category | Infrastructure |
-| Stage | Stage 13 |
-| Configuration module | `lua/langs/docker.lua` |
-| Windows installer | `scripts/core/windows/docker.ps1` |
-| Language server | Docker Language Server `v0.20.1` |
-| LSP implementation | Native Neovim LSP |
-| Server identifier | `docker_language_server` |
-| Dockerfile filetype | `dockerfile` |
-| Compose filetype | `yaml.docker-compose` |
-| Compose language ID | `dockercompose` |
-| Dockerfile parser | Treesitter `dockerfile` |
-| Compose parser | Existing Treesitter `yaml` |
-| Dockerfile formatter | `dockerfmt` `v0.6.0` |
-| Compose formatter | Existing Prettier integration |
-| Formatting framework | Conform |
-| Formatting command | `:Format` |
-| Format-on-save | Disabled |
-| LSP formatting fallback | Disabled by existing policy |
-| Docker CLI | Optional, user-managed |
-| Docker Compose CLI | Optional, user-managed |
-| Docker Engine | Optional, user-managed |
-| Docker Desktop | Optional, user-managed |
-| Docker Buildx | Optional, user-managed |
-| Hadolint | Deferred |
-| Bake support | Deferred |
-| Docker runtime installer | Not required |
-| Plugin management | Native `vim.pack` |
-| Mason | Not permitted |
-| lazy.nvim | Not permitted |
-| Telemetry | Disabled where supported |
-| Editor dependency installation | Explicit and user-controlled |
-| Runtime dependency management | Outside project scope |
-| Primary validation platform | Windows |
-
-## 19. Architectural Principle
-
-Docker editor support must remain independent of container runtime infrastructure.
-
-Users must be able to edit, navigate, format, and maintain Dockerfiles and Compose configurations without installing or running Docker Engine.
-
-Docker Language Server provides language intelligence. Treesitter provides syntax parsing. `dockerfmt` handles Dockerfile formatting, while the existing Prettier integration handles Compose formatting.
-
-The Windows external-tools installer provides explicit, pinned installation and verification of the Docker editor dependencies. It does not manage Docker runtime infrastructure.
-
-Docker CLI validation, Compose runtime operations, Buildx, Hadolint, and container execution remain independent capabilities with explicit prerequisites.
-
-The project must not become a Docker environment manager. It must not install, configure, or maintain Docker CLI, Compose CLI, Docker Engine, or Docker Desktop.
-
-The project must preserve a deterministic, modular, native-first architecture in which optional dependencies are activated only when their corresponding functionality is required.
-
----
-
-**Document status:** Core editor integration and Windows external-tools installer implemented and validated. Optional runtime integration deferred.
-
-**Stage:** 13 — Language and Infrastructure Support.
-
-**Support category:** Infrastructure.
+7. Dockerfile Tree-sitter integration works.
+8

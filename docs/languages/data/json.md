@@ -1,6 +1,12 @@
 # JSON Support
 
-Part of the `data` core language pack (Stage 13). Covers JSON, JSONC, and JSON5.
+## Overview
+
+JSON, JSONC, and JSON5 are supported by the Stage 13 data-language pack.
+
+All three formats are configured in `lua/langs/data.lua`, alongside YAML, jq, and TOML support.
+
+The implementation uses Neovim's native LSP APIs, the existing `nvim-lspconfig` server definitions, Conform for formatting, and the existing Tree-sitter integration.
 
 - **Status:** Core implementation and interactive validation passed
 - **Language group:** JSON
@@ -10,18 +16,23 @@ Part of the `data` core language pack (Stage 13). Covers JSON, JSONC, and JSON5.
 - **Tree-sitter:** JSON, JSONC, and JSON5
 - **Plugin admission:** No new plugins approved
 
+This document records the implementation, dependencies, integration boundaries, validation results, and remaining work.
+
 ## 1. Goals
 
-- Native-first: use Neovim's built-in `vim.lsp.config()` and `vim.lsp.enable()` APIs, native filetype detection where sufficient, and native Tree-sitter integration.
-- Support JSON, JSONC, and JSON5 as distinct filetypes with their respective syntax rules.
-- Use Prettier through the existing Conform integration for formatting.
+The JSON integration follows these principles:
+
+- Use Neovim's native `vim.lsp.config()` and `vim.lsp.enable()` APIs.
+- Prefer native filetype detection where it provides the required behavior.
+- Support JSON, JSONC, and JSON5 as distinct filetypes.
+- Use Prettier through the existing Conform integration.
 - Keep LSP formatting disabled. Conform is the sole formatting integration.
 - Use manual formatting through the existing formatting command.
 - Keep format-on-save disabled by default.
 - Introduce no new required plugins.
-- Provide JSON and JSONC syntax validation through the JSON language server.
-- Keep JSON Schema validation separate from syntax validation.
-- Keep SchemaStore optional and disabled unless explicitly approved.
+- Provide JSON and JSONC syntax validation through the JSON Language Server.
+- Treat JSON Schema validation as separate from syntax validation.
+- Keep SchemaStore optional and disabled by default.
 - Keep external executable installation separate from Neovim startup.
 
 ## 2. Filetype distinctions
@@ -31,7 +42,7 @@ The three formats retain their syntax differences.
 | Filetype | Syntax | Typical use |
 |---|---|---|
 | `json` | Strict JSON | Package manifests, API data, JSON documents |
-| `jsonc` | JSON with comments | VS Code settings and configuration files |
+| `jsonc` | JSON with comments | Editor settings and configuration files |
 | `json5` | Extended JSON syntax | Human-maintained configuration files |
 
 ### 2.1 JSON
@@ -81,7 +92,7 @@ JSON5 must not be assigned the ordinary JSON filetype merely because its content
 | JSON parser | `json` | Tree-sitter |
 | JSONC parser | `json` | Tree-sitter parser mapped to `jsonc` |
 | JSON5 parser | `json5` | Tree-sitter |
-| Schema validation | JSON Language Server | Built-in server capability |
+| Schema validation | JSON Language Server | Server capability |
 | Schema catalogue | SchemaStore | Optional integration |
 
 ### Support boundary
@@ -98,7 +109,7 @@ The Tree-sitter configuration maps the `jsonc` filetype to the `json` parser. Th
 |---|---|
 | `lua/langs/data.lua` | YAML, JSON, JSONC, JSON5, jq, and TOML metadata and configuration |
 | `lua/langs/init.lua` | Existing automatic language-pack discovery |
-| `lua/plugins/treesitter.lua` | JSON-family parser highlighting |
+| `lua/plugins/treesitter.lua` | JSON-family parser and highlighting integration |
 | `lua/plugins/lsp.lua` | Existing LSP server-definition dependency |
 | `lua/config/format.lua` | Existing Conform integration |
 | `docs/json-support.md` | JSON support decisions and validation record |
@@ -117,7 +128,7 @@ Filetype overrides should only be added if testing shows that Neovim's existing 
 | `vscode-json-language-server` | JSON and JSONC LSP | npm package `vscode-langservers-extracted` |
 | `prettier` | JSON, JSONC, and JSON5 formatting | npm package `prettier` |
 
-Installation command:
+Install both packages globally:
 
 ```powershell
 npm install --global vscode-langservers-extracted prettier
@@ -125,7 +136,7 @@ npm install --global vscode-langservers-extracted prettier
 
 ### 5.2 Verification
 
-Check the language server executable:
+Check the language-server executable:
 
 ```powershell
 Get-Command vscode-json-language-server
@@ -141,17 +152,19 @@ Check Prettier:
 prettier --version
 ```
 
-Windows installations should expose the corresponding npm command wrappers on PATH.
+Windows installations should expose the corresponding npm command wrappers through `PATH`.
 
 ### 5.3 External dependency policy
 
 - Installation is explicit.
 - No npm installation occurs during Neovim startup.
 - The language pack does not install external tools.
-- The Windows installer owns dependency installation and verification.
+- Windows dependency provisioning owns installation and verification.
 - Exact versions should be pinned after the selected versions have been recorded and tested.
 
-### 5.4 Current dependency verification
+### 5.4 Recorded dependency verification
+
+The implementation recorded the following results:
 
 - `vscode-json-language-server` is available through the global npm command wrapper.
 - The language server successfully starts through Neovim.
@@ -179,7 +192,7 @@ formatters = {
 },
 ```
 
-These entries are implemented and have passed formatter discovery and actual formatting through the existing Conform integration.
+These entries have passed formatter discovery and actual formatting through the existing Conform integration.
 
 The JSON language-server configuration uses Neovim's native LSP API:
 
@@ -259,7 +272,7 @@ Do not add broad filename or pattern rules without testing their effect on ordin
 
 ### 6.4 Tree-sitter
 
-Use the existing Tree-sitter plugin and native highlighting API.
+Use the existing Tree-sitter plugin and Neovim's native highlighting API.
 
 Required parsers:
 
@@ -316,7 +329,9 @@ Examples of invalid input include:
 - Unclosed strings.
 - Invalid JSON values.
 
-**Status:** JSON and JSONC syntax diagnostics passed using deliberately invalid buffer contents.
+<badge color="success">Validated</badge>
+
+JSON and JSONC syntax diagnostics passed using deliberately invalid buffer contents.
 
 ### 7.2 Schema validation
 
@@ -332,7 +347,9 @@ For example, a schema can define:
 
 Schema validation must be tested independently from syntax validation.
 
-**Status:** Deferred. JSON and JSONC syntax diagnostics passing does not establish that schema associations or schema diagnostics work.
+<badge color="warning">Pending</badge>
+
+JSON and JSONC syntax diagnostics passing does not establish that schema associations or schema diagnostics work.
 
 ### 7.3 Schema association
 
@@ -534,7 +551,7 @@ These are repository-level integration results. They do not replace individual J
 
 | Symptom | Possible cause | Action |
 |---|---|---|
-| `jsonls` does not attach | Server executable missing or not on PATH | Install `vscode-langservers-extracted` and verify the executable |
+| `jsonls` does not attach | Server executable missing or not on `PATH` | Install `vscode-langservers-extracted` and verify the executable |
 | Comments produce JSON errors | Buffer detected as `json` instead of `jsonc` | Inspect filetype detection and add a narrow override if needed |
 | JSON5 diagnostics are missing | JSON5 is outside the current LSP scope | Use the JSON5 parser and Prettier; evaluate a compatible validator separately |
 | Formatting does nothing | Prettier missing or unavailable | Check `prettier --version` and Conform formatter discovery |
@@ -557,7 +574,7 @@ The current JSON baseline does not include:
 - JSON5 LSP validation.
 - Additional JSON-specific plugins.
 
-The data pack's separate jq workflow is documented and implemented independently.
+The data pack's jq workflow is documented and implemented separately.
 
 These capabilities can be evaluated without expanding the current JSON baseline.
 

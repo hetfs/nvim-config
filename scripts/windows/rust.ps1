@@ -1,32 +1,39 @@
+#Requires -Version 7.0
 
-# ============================================================================
-# Rust Toolchain Installer and MSVC x64 Environment Manager
-# Project: nvim-config
-# Platform: Windows x64
-# Requirements: PowerShell 7+
-#
-# Usage:
-#   .\rust.ps1
-#   .\rust.ps1 -Check
-#   .\rust.ps1 -Update
-#
-# Installation policy:
-#   - Uses stable-x86_64-pc-windows-msvc.
-#   - Automatically installs Rustup through WinGet when missing.
-#   - Installs missing Rust components through Rustup.
-#   - Detects an existing Visual Studio / Build Tools MSVC x64 installation.
-#   - Installs Visual Studio Build Tools with the MSVC x64 workload when missing.
-#   - Uses vswhere when available and falls back to existing compiler paths.
-#   - Activates the MSVC x64 developer environment using VsDevCmd.bat.
-#   - Uses the MSVC x64 compiler (cl.exe).
-#   - Uses the MSVC x64 linker (link.exe).
-#   - Configures Cargo and native C/C++ builds to use MSVC.
-#   - Verifies the Windows SDK x64 environment.
-#   - Does not install or change Visual Studio when -Check is used.
-#   - Does not change the default Rust toolchain.
-#   - Does not permanently modify PATH.
-#   - Does not run automatically during Neovim startup.
-# ============================================================================
+<#
+.SYNOPSIS
+    Installs and verifies the Rust MSVC development environment for nvim-config.
+
+.DESCRIPTION
+    Installs or verifies:
+      - Rustup
+      - Stable Rust toolchain
+      - x86_64-pc-windows-msvc target
+      - rustfmt
+      - clippy
+      - rust-src
+      - rust-analyzer
+      - Visual Studio C++ Build Tools workload
+      - MSVC x64 compiler and linker
+      - Windows SDK
+
+    The script does not persistently modify the system PATH.
+
+.PARAMETER Check
+    Performs verification only. Does not install or modify software.
+
+.PARAMETER Update
+    Updates the stable Rust toolchain and provisions missing dependencies.
+
+.EXAMPLE
+    .\rust.ps1
+
+.EXAMPLE
+    .\rust.ps1 -Check
+
+.EXAMPLE
+    .\rust.ps1 -Update
+#>
 
 [CmdletBinding()]
 param(
@@ -37,1383 +44,1115 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# ============================================================================
+# ---------------------------------------------------------------------------
 # Configuration
-# ============================================================================
+# ---------------------------------------------------------------------------
 
-$script:Toolchain = 'stable-x86_64-pc-windows-msvc'
-$script:Target = 'x86_64-pc-windows-msvc'
+$script:RustToolchain = 'stable'
+$script:RustTarget = 'x86_64-pc-windows-msvc'
 
-$script:RequiredComponents = @(
-    'rust-analyzer'
+$script:RustComponents = @(
     'rustfmt'
-    'rust-src'
     'clippy'
-    'rust-docs'
-)
-
-$script:RequiredCommands = @(
-    'rustc'
-    'cargo'
+    'rust-src'
     'rust-analyzer'
-    'rustfmt'
 )
 
-$script:Failed = $false
-$script:RustupPath = $null
-$script:VsInstallation = $null
-$script:VsDevCmd = $null
-$script:MSVCCompiler = $null
-$script:MSVCLinker = $null
-$script:MSVCVersion = $null
-$script:WindowsSdkRoot = $null
-$script:WindowsSdkVersion = $null
+$script:VisualStudioWorkload = 'Microsoft.VisualStudio.Workload.VCTools'
+$script:VisualStudioBuildToolsId = 'Microsoft.VisualStudio.2022.BuildTools'
 
-$script:CargoHome = if (
-    -not [string]::IsNullOrWhiteSpace($env:CARGO_HOME)
-) {
-    $env:CARGO_HOME
-}
-else {
-    Join-Path $HOME '.cargo'
-}
+$script:VisualStudioInstallerUrl =
+    'https://visualstudio.microsoft.com/visual-cpp-build-tools/'
 
-$script:CargoBin = Join-Path $script:CargoHome 'bin'
-
-$script:ProgramFilesX86 = ${env:ProgramFiles(x86)}
-
-if ([string]::IsNullOrWhiteSpace($script:ProgramFilesX86)) {
-    $script:ProgramFilesX86 = $env:ProgramFiles
-}
-
-if ([string]::IsNullOrWhiteSpace($script:ProgramFilesX86)) {
-    throw 'Unable to determine the Windows Program Files directory.'
-}
-
-# Resolved at runtime because Visual Studio can be installed on a
-# non-default drive or under either Program Files directory.
+$script:Rustup = $null
 $script:VsWhere = $null
+$script:VsDevCmd = $null
+$script:VisualStudioPath = $null
+$script:WindowsSdkPath = $null
 
-# ============================================================================
-# Status Reporting
-# ============================================================================
+# ---------------------------------------------------------------------------
+# Logging
+# ---------------------------------------------------------------------------
 
-function Write-Status {
+function Write-Info {
+    param([Parameter(Mandatory)][string]$Message)
+
+    Write-Host "[INFO] $Message" -ForegroundColor Cyan
+}
+
+function Write-Pass {
+    param([Parameter(Mandatory)][string]$Message)
+
+    Write-Host "[PASS] $Message" -ForegroundColor Green
+}
+
+function Write-Warn {
+    param([Parameter(Mandatory)][string]$Message)
+
+    Write-Host "[WARN] $Message" -ForegroundColor Yellow
+}
+
+function Write-Fail {
+    param([Parameter(Mandatory)][string]$Message)
+
+    Write-Host "[FAIL] $Message" -ForegroundColor Red
+}
+
+function Write-Section {
+    param([Parameter(Mandatory)][string]$Message)
+
+    Write-Host ''
+    Write-Info $Message
+}
+
+# ---------------------------------------------------------------------------
+# Native command helpers
+# ---------------------------------------------------------------------------
+
+function Invoke-NativeCommand {
     param(
-        [ValidateSet('INFO', 'PASS', 'SKIP', 'WARN', 'FAIL')]
-        [string]$Status,
+        [Parameter(Mandatory)]
+        [string]$FilePath,
 
-        [string]$Message
+        [string[]]$ArgumentList = @(),
+
+        [Parameter(Mandatory)]
+        [string]$FailureMessage
     )
 
-    $color = switch ($Status) {
-        'INFO' { 'Cyan' }
-        'PASS' { 'Green' }
-        'SKIP' { 'DarkGray' }
-        'WARN' { 'Yellow' }
-        'FAIL' { 'Red' }
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+        throw "Executable not found: $FilePath"
     }
 
-    Write-Host "[$Status] $Message" -ForegroundColor $color
+    & $FilePath @ArgumentList
+
+    $exitCode = $LASTEXITCODE
+
+    if ($exitCode -ne 0) {
+        throw "$FailureMessage Exit code: $exitCode"
+    }
 }
 
-function Write-Failure {
-    param([string]$Message)
+function Get-NativeOutput {
+    param(
+        [Parameter(Mandatory)]
+        [string]$FilePath,
 
-    $script:Failed = $true
+        [string[]]$ArgumentList = @(),
 
-    Write-Status FAIL $Message
+        [Parameter(Mandatory)]
+        [string]$FailureMessage
+    )
+
+    if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
+        throw "Executable not found: $FilePath"
+    }
+
+    $output = @(& $FilePath @ArgumentList 2>&1)
+    $exitCode = $LASTEXITCODE
+
+    if ($exitCode -ne 0) {
+        $details = ($output | ForEach-Object { "$_" }) -join [Environment]::NewLine
+        throw "$FailureMessage Exit code: $exitCode. $details"
+    }
+
+    return $output
 }
 
-# ============================================================================
-# Environment Detection
-# ============================================================================
+function Find-Executable {
+    param(
+        [Parameter(Mandatory)]
+        [string]$Name
+    )
 
-function Test-PowerShellVersion {
+    $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+
+    if ($command) {
+        return $command.Source
+    }
+
+    return $null
+}
+
+# ---------------------------------------------------------------------------
+# Environment and platform
+# ---------------------------------------------------------------------------
+
+function Test-Platform {
+    Write-Section 'Checking the execution environment...'
+
     if ($PSVersionTable.PSVersion.Major -lt 7) {
-        throw 'PowerShell 7 or newer is required.'
+        throw 'PowerShell 7 or later is required.'
     }
 
-    Write-Status PASS (
-        "PowerShell $($PSVersionTable.PSVersion) detected."
-    )
-}
+    Write-Pass "PowerShell $($PSVersionTable.PSVersion) detected."
 
-function Test-Windows {
-    if ($env:OS -ne 'Windows_NT') {
-        throw 'This installer supports Windows only.'
+    if (-not [OperatingSystem]::IsWindows()) {
+        throw 'This script supports Windows only.'
     }
 
     if (-not [Environment]::Is64BitOperatingSystem) {
-        throw 'This installer requires 64-bit Windows.'
+        throw 'A 64-bit Windows installation is required.'
     }
 
-    Write-Status PASS 'Windows x64 platform detected.'
+    if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+        throw 'Run this script from a native x64 PowerShell process.'
+    }
+
+    Write-Pass 'Windows x64 platform detected.'
 }
 
-# ============================================================================
-# PATH Management
-# ============================================================================
-
 function Update-ProcessPath {
-    $machinePath = [Environment]::GetEnvironmentVariable(
-        'Path',
-        [EnvironmentVariableTarget]::Machine
-    )
+    Write-Info 'Refreshing the process PATH...'
 
-    $userPath = [Environment]::GetEnvironmentVariable(
-        'Path',
-        [EnvironmentVariableTarget]::User
-    )
+    $paths = [System.Collections.Generic.List[string]]::new()
 
-    $entries = [System.Collections.Generic.List[string]]::new()
+    $sources = @(
+        $env:Path
+        [Environment]::GetEnvironmentVariable('Path', 'User')
+        [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        (Join-Path $HOME '.cargo\bin')
+    )
 
     $seen = [System.Collections.Generic.HashSet[string]]::new(
-        [System.StringComparer]::OrdinalIgnoreCase
+        [StringComparer]::OrdinalIgnoreCase
     )
 
-    $pathSources = @(
-        $machinePath
-        $userPath
-        $env:Path
-        $script:CargoBin
-    )
-
-    foreach ($source in $pathSources) {
+    foreach ($source in $sources) {
         if ([string]::IsNullOrWhiteSpace($source)) {
             continue
         }
 
         foreach ($entry in ($source -split ';')) {
-            $pathEntry = $entry.Trim().Trim('"').TrimEnd('\')
+            $candidate = $entry.Trim().Trim('"')
 
-            if ([string]::IsNullOrWhiteSpace($pathEntry)) {
+            if ([string]::IsNullOrWhiteSpace($candidate)) {
                 continue
             }
 
-            if ($seen.Add($pathEntry)) {
-                $entries.Add($pathEntry)
+            if ($seen.Add($candidate)) {
+                $paths.Add($candidate)
             }
         }
     }
 
-    $env:Path = $entries -join ';'
+    $env:Path = $paths -join ';'
 
-    Write-Status INFO (
-        'Process PATH refreshed without persistent changes.'
-    )
+    Write-Pass 'Process PATH refreshed; persistent PATH was not changed.'
 }
 
-function Get-Application {
-    param([string]$Name)
+# ---------------------------------------------------------------------------
+# Rustup and Rust toolchain
+# ---------------------------------------------------------------------------
 
-    return Get-Command `
-        -Name $Name `
-        -CommandType Application `
-        -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-}
+function Find-Rustup {
+    $candidate = Find-Executable -Name 'rustup.exe'
 
-function Test-Application {
-    param([string]$Name)
-
-    $command = Get-Application -Name $Name
-
-    if (-not $command) {
-        Write-Failure "$Name is not available through PATH."
-        return $null
+    if ($candidate) {
+        return $candidate
     }
 
-    Write-Status PASS "$Name found: $($command.Source)"
+    $candidate = Join-Path $HOME '.cargo\bin\rustup.exe'
 
-    return $command
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        return $candidate
+    }
+
+    return $null
 }
-
-# ============================================================================
-# Rustup Installation and Detection
-# ============================================================================
 
 function Install-Rustup {
-    Write-Status INFO 'Rustup is missing. Installing through WinGet...'
+    if ($Check) {
+        throw 'Rustup is missing. Check mode cannot install software.'
+    }
 
-    $winget = Get-Application -Name 'winget'
+    $winget = Find-Executable -Name 'winget.exe'
 
     if (-not $winget) {
-        throw @"
-WinGet is unavailable.
-
-Install Rustup manually:
-https://rustup.rs/
-
-Alternatively, install or repair WinGet through Microsoft Store.
-"@
+        throw 'Rustup is missing and WinGet is unavailable. Install WinGet or Rustup manually.'
     }
 
-    & $winget.Source install `
-        --id Rustlang.Rustup `
-        -e `
-        --source winget `
-        --accept-package-agreements `
-        --accept-source-agreements
+    Write-Info 'Installing Rustup with WinGet...'
 
-    if ($LASTEXITCODE -ne 0) {
-        throw (
-            "WinGet failed to install Rustup. Exit code: $LASTEXITCODE"
-        )
-    }
-
-    Write-Status PASS 'Rustup installation completed.'
+    Invoke-NativeCommand `
+        -FilePath $winget `
+        -ArgumentList @(
+            'install'
+            '--id'
+            'Rustlang.Rustup'
+            '--exact'
+            '--source'
+            'winget'
+            '--accept-package-agreements'
+            '--accept-source-agreements'
+        ) `
+        -FailureMessage 'Rustup installation failed.'
 
     Update-ProcessPath
 
-    $rustupExe = Join-Path $script:CargoBin 'rustup.exe'
+    $script:Rustup = Find-Rustup
 
-    if (Test-Path -LiteralPath $rustupExe -PathType Leaf) {
-        $script:RustupPath = $rustupExe
-    }
-    else {
-        $command = Get-Application -Name 'rustup'
-
-        if ($command) {
-            $script:RustupPath = $command.Source
-        }
+    if (-not $script:Rustup) {
+        throw 'Rustup installation completed, but rustup.exe could not be found.'
     }
 
-    if (-not $script:RustupPath) {
-        throw @"
-Rustup installation completed, but rustup.exe could not be detected.
-
-Expected location:
-$rustupExe
-
-Restart PowerShell and run this script again.
-"@
-    }
+    Write-Pass "Rustup installed: $script:Rustup"
 }
 
-function Test-Rustup {
-    param(
-        [switch]$InstallIfMissing
-    )
+function Initialize-Rustup {
+    Write-Section 'Checking Rustup and the Rust toolchain...'
 
-    $rustupExe = Join-Path $script:CargoBin 'rustup.exe'
+    $script:Rustup = Find-Rustup
 
-    if (Test-Path -LiteralPath $rustupExe -PathType Leaf) {
-        $script:RustupPath = $rustupExe
-    }
-    else {
-        $command = Get-Application -Name 'rustup'
-
-        if ($command) {
-            $script:RustupPath = $command.Source
-        }
-    }
-
-    if (-not $script:RustupPath) {
-        if (-not $InstallIfMissing) {
-            throw (
-                'Rustup is missing. Automatic installation is disabled in Check mode.'
-            )
+    if (-not $script:Rustup) {
+        if ($Check) {
+            throw 'Rustup is not installed. Check mode cannot install it.'
         }
 
         Install-Rustup
     }
-
-    if ($env:Path -notlike "*$script:CargoBin*") {
-        $env:Path = "$script:CargoBin;$env:Path"
+    else {
+        Write-Pass "Rustup found: $script:Rustup"
     }
 
-    Write-Status PASS "Rustup found: $script:RustupPath"
+    Invoke-NativeCommand `
+        -FilePath $script:Rustup `
+        -ArgumentList @('--version') `
+        -FailureMessage 'Unable to execute Rustup.'
 
-    $version = & $script:RustupPath --version
+    $toolchains = Get-NativeOutput `
+        -FilePath $script:Rustup `
+        -ArgumentList @('toolchain', 'list') `
+        -FailureMessage 'Unable to list installed Rust toolchains.'
 
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Rustup version verification failed.'
-    }
-
-    Write-Status PASS (($version | Out-String).Trim())
-}
-
-function Invoke-Rustup {
-    param(
-        [Parameter(Mandatory)]
-        [string[]]$Arguments
-    )
-
-    if (-not $script:RustupPath) {
-        throw 'Rustup executable has not been initialized.'
-    }
-
-    & $script:RustupPath @Arguments
-
-    if ($LASTEXITCODE -ne 0) {
-        throw (
-            "Rustup command failed: rustup $($Arguments -join ' ')"
-        )
-    }
-}
-
-# ============================================================================
-# Rust Version Verification
-# ============================================================================
-
-function Test-RustVersions {
-    Write-Host ''
-
-    Write-Status INFO 'Verifying Rust installation...'
-
-    foreach ($name in @('rustup', 'rustc', 'cargo')) {
-        $executable = if ($name -eq 'rustup') {
-            $script:RustupPath
+    $stableInstalled = @(
+        $toolchains | Where-Object {
+            "$_" -match '^stable(?:-| \()'
         }
-        else {
-            $command = Get-Application -Name $name
+    ).Count -gt 0
 
-            if ($command) {
-                $command.Source
-            }
-            else {
-                $null
-            }
+    if (-not $stableInstalled) {
+        if ($Check) {
+            throw 'The stable Rust toolchain is not installed.'
         }
 
-        if (-not $executable) {
-            Write-Failure "$name is not available through PATH."
-            continue
-        }
+        Write-Info 'Installing the stable Rust toolchain...'
 
-        $version = & $executable --version
-
-        if ($LASTEXITCODE -ne 0) {
-            Write-Failure "$name version verification failed."
-            continue
-        }
-
-        Write-Status PASS (
-            "$name`: " + ($version | Out-String).Trim()
-        )
-    }
-}
-
-# ============================================================================
-# Rust Toolchain Management
-# ============================================================================
-
-function Test-ToolchainInstalled {
-    $toolchains = & $script:RustupPath toolchain list
-
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Unable to list installed Rust toolchains.'
+        Invoke-NativeCommand `
+            -FilePath $script:Rustup `
+            -ArgumentList @(
+                'toolchain'
+                'install'
+                'stable'
+                '--profile'
+                'minimal'
+            ) `
+            -FailureMessage 'Stable Rust toolchain installation failed.'
     }
 
-    foreach ($line in $toolchains) {
-        $name = ($line -split '\s+')[0]
+    if ($Update) {
+        Write-Info 'Updating the stable Rust toolchain...'
 
-        if ($name -eq $script:Toolchain) {
-            return $true
-        }
+        Invoke-NativeCommand `
+            -FilePath $script:Rustup `
+            -ArgumentList @('update', 'stable') `
+            -FailureMessage 'Stable Rust toolchain update failed.'
     }
 
-    return $false
-}
+    if (-not $Check) {
+        Write-Info 'Setting the stable Rust toolchain as the default...'
 
-function Install-Toolchain {
-    if (Test-ToolchainInstalled) {
-        Write-Status SKIP (
-            "$script:Toolchain is already installed."
-        )
+        Invoke-NativeCommand `
+            -FilePath $script:Rustup `
+            -ArgumentList @('default', 'stable') `
+            -FailureMessage 'Unable to set the stable Rust toolchain as default.'
 
-        return
-    }
+        Write-Info "Installing the $script:RustTarget Rust target..."
 
-    Write-Status INFO "Installing $script:Toolchain..."
+        Invoke-NativeCommand `
+            -FilePath $script:Rustup `
+            -ArgumentList @(
+                'target'
+                'add'
+                $script:RustTarget
+                '--toolchain'
+                'stable'
+            ) `
+            -FailureMessage 'Rust target installation failed.'
 
-    Invoke-Rustup -Arguments @(
-        'toolchain'
-        'install'
-        $script:Toolchain
-        '--profile'
-        'default'
-    )
+        Write-Info 'Installing Rust development components...'
 
-    if (-not (Test-ToolchainInstalled)) {
-        throw (
-            "Toolchain installation could not be verified: " +
-            $script:Toolchain
-        )
-    }
-
-    Write-Status PASS "$script:Toolchain installed."
-}
-
-function Update-Toolchain {
-    Write-Status INFO "Updating $script:Toolchain..."
-
-    Invoke-Rustup -Arguments @(
-        'update'
-        $script:Toolchain
-    )
-
-    Write-Status PASS "$script:Toolchain updated."
-}
-
-# ============================================================================
-# Rust Component Management
-# ============================================================================
-
-function Get-InstalledComponents {
-    $components = & $script:RustupPath component list `
-        --toolchain $script:Toolchain `
-        --installed
-
-    if ($LASTEXITCODE -ne 0) {
-        throw (
-            "Unable to list installed components for " +
-            "$script:Toolchain."
-        )
-    }
-
-    return @(
-        $components |
-            ForEach-Object { $_.Trim() } |
-            Where-Object {
-                -not [string]::IsNullOrWhiteSpace($_)
-            }
-    )
-}
-
-function Test-ComponentInstalled {
-    param(
-        [string[]]$Installed,
-        [string]$Component
-    )
-
-    $expectedNames = @(
-        $Component
-        "$Component-$script:Target"
-    )
-
-    foreach ($entry in $Installed) {
-        if ($entry -in $expectedNames) {
-            return $true
-        }
-    }
-
-    return $false
-}
-
-function Install-Components {
-    $installed = Get-InstalledComponents
-
-    foreach ($component in $script:RequiredComponents) {
-        if (
-            Test-ComponentInstalled `
-                -Installed $installed `
-                -Component $component
-        ) {
-            Write-Status SKIP (
-                "$component is already installed."
-            )
-
-            continue
-        }
-
-        Write-Status INFO (
-            "Installing Rust component: $component"
-        )
-
-        Invoke-Rustup -Arguments @(
+        $componentArguments = @(
             'component'
             'add'
-            $component
             '--toolchain'
-            $script:Toolchain
-        )
+            'stable'
+        ) + @($script:RustComponents)
 
-        Write-Status PASS "$component installed."
-
-        $installed = Get-InstalledComponents
+        Invoke-NativeCommand `
+            -FilePath $script:Rustup `
+            -ArgumentList $componentArguments `
+            -FailureMessage 'Rust component installation failed.'
     }
+
+    Test-RustInstallation
 }
 
-function Test-Components {
-    if (-not (Test-ToolchainInstalled)) {
-        Write-Failure "$script:Toolchain is not installed."
-        return
-    }
+function Test-RustInstallation {
+    Write-Info 'Verifying installed Rust components...'
 
-    $installed = Get-InstalledComponents
+    $components = Get-NativeOutput `
+        -FilePath $script:Rustup `
+        -ArgumentList @(
+            'component'
+            'list'
+            '--toolchain'
+            'stable'
+        ) `
+        -FailureMessage 'Unable to list Rust components.'
 
-    foreach ($component in $script:RequiredComponents) {
-        if (
-            Test-ComponentInstalled `
-                -Installed $installed `
-                -Component $component
-        ) {
-            Write-Status PASS "$component is installed."
+    $missingComponents = [System.Collections.Generic.List[string]]::new()
+
+    foreach ($component in $script:RustComponents) {
+        $pattern = '^{0}(?:-| )' -f [regex]::Escape($component)
+
+        $installed = @(
+            $components | Where-Object {
+                "$_" -match $pattern -and "$_" -match '\(installed\)'
+            }
+        ).Count -gt 0
+
+        if ($installed) {
+            Write-Pass "Rust component available: $component"
         }
         else {
-            Write-Failure (
-                "$component is missing from $script:Toolchain."
-            )
+            $missingComponents.Add($component)
+            Write-Warn "Rust component missing: $component"
         }
     }
+
+    if ($missingComponents.Count -gt 0) {
+        throw "Missing Rust components: $($missingComponents -join ', ')."
+    }
+
+    Write-Info "Verifying the $script:RustTarget target..."
+
+    $targets = Get-NativeOutput `
+        -FilePath $script:Rustup `
+        -ArgumentList @(
+            'target'
+            'list'
+            '--toolchain'
+            'stable'
+            '--installed'
+        ) `
+        -FailureMessage 'Unable to list installed Rust targets.'
+
+    if (@($targets | Where-Object {
+        "$_".Trim() -eq $script:RustTarget
+    }).Count -eq 0) {
+        throw "Rust target is missing: $script:RustTarget"
+    }
+
+    Write-Pass "Rust target available: $script:RustTarget"
+
+    $cargoBin = Split-Path $script:Rustup -Parent
+
+    Invoke-NativeCommand `
+        -FilePath (Join-Path $cargoBin 'rustc.exe') `
+        -ArgumentList @('--version') `
+        -FailureMessage 'Rust compiler verification failed.'
+
+    Invoke-NativeCommand `
+        -FilePath (Join-Path $cargoBin 'cargo.exe') `
+        -ArgumentList @('--version') `
+        -FailureMessage 'Cargo verification failed.'
+
+    Write-Pass 'Rust toolchain, target, and required components are available.'
 }
 
-# ============================================================================
-# Rust Executable Verification
-# ============================================================================
-
-function Test-RustCommands {
-    foreach ($name in $script:RequiredCommands) {
-        $command = Test-Application -Name $name
-
-        if (-not $command) {
-            continue
-        }
-
-        $version = & $script:RustupPath `
-            run $script:Toolchain $name --version
-
-        if ($LASTEXITCODE -ne 0) {
-            Write-Failure "$name failed its version check."
-            continue
-        }
-
-        Write-Status PASS (
-            "$name`: " + ($version | Out-String).Trim()
-        )
-    }
-
-    $active = & $script:RustupPath show active-toolchain
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Failure (
-            'Unable to determine the active Rust toolchain.'
-        )
-
-        return
-    }
-
-    $activeName = ($active -split '\s+')[0]
-
-    if ($activeName -eq $script:Toolchain) {
-        Write-Status PASS "Active toolchain: $active"
-    }
-    else {
-        Write-Status WARN (
-            "Active toolchain is '$activeName', not " +
-            "'$script:Toolchain'. The default will not be changed."
-        )
-    }
-}
-
-# ============================================================================
-# Visual Studio Detection
-# ============================================================================
+# ---------------------------------------------------------------------------
+# Visual Studio discovery
+# ---------------------------------------------------------------------------
 
 function Find-VsWhere {
-    $candidates = [System.Collections.Generic.List[string]]::new()
-
-    # Standard Visual Studio Installer locations.
-    if (-not [string]::IsNullOrWhiteSpace($script:ProgramFilesX86)) {
-        $candidates.Add(
-            (Join-Path $script:ProgramFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe')
-        )
-    }
-
-    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
-        $candidates.Add(
-            (Join-Path $env:ProgramFiles 'Microsoft Visual Studio\Installer\vswhere.exe')
-        )
-    }
-
-    # Some installations expose vswhere directly through PATH.
-    $pathCommand = Get-Application -Name 'vswhere.exe'
-    if ($pathCommand) {
-        $candidates.Add($pathCommand.Source)
-    }
-
-    # Check Visual Studio Installer registry metadata when present.
-    $registryPaths = @(
-        'HKLM:\SOFTWARE\Microsoft\VisualStudio\Setup'
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\Setup'
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe')
+        (Join-Path $env:ProgramFiles 'Microsoft Visual Studio\Installer\vswhere.exe')
     )
-
-    foreach ($registryPath in $registryPaths) {
-        if (-not (Test-Path -LiteralPath $registryPath)) {
-            continue
-        }
-
-        $properties = Get-ItemProperty -LiteralPath $registryPath `
-            -ErrorAction SilentlyContinue
-
-        # Registry keys do not necessarily contain every Visual Studio
-        # Installer property. Under StrictMode, directly reading a missing
-        # property throws, so inspect the property collection first.
-        $installerPathProperty = $properties.PSObject.Properties['InstallerPath']
-        if (
-            $installerPathProperty -and
-            -not [string]::IsNullOrWhiteSpace([string]$installerPathProperty.Value)
-        ) {
-            $candidates.Add(
-                (Join-Path ([string]$installerPathProperty.Value) 'vswhere.exe')
-            )
-        }
-
-        $sharedPathProperty = $properties.PSObject.Properties['SharedInstallationPath']
-        if (
-            $sharedPathProperty -and
-            -not [string]::IsNullOrWhiteSpace([string]$sharedPathProperty.Value)
-        ) {
-            $candidates.Add(
-                (Join-Path ([string]$sharedPathProperty.Value) 'vswhere.exe')
-            )
-        }
-    }
 
     foreach ($candidate in $candidates) {
-        if (
-            -not [string]::IsNullOrWhiteSpace($candidate) -and
-            (Test-Path -LiteralPath $candidate -PathType Leaf)
-        ) {
-            return (Resolve-Path -LiteralPath $candidate).Path
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return $candidate
         }
     }
 
-    return $null
+    return (Find-Executable -Name 'vswhere.exe')
 }
 
-function Get-VisualStudioRootFromCompiler {
-    param(
-        [Parameter(Mandatory)]
-        [string]$CompilerPath
-    )
+function Get-VisualStudioInstallations {
+    Write-Info 'Searching for existing Visual Studio installations...'
 
-    $fullPath = [System.IO.Path]::GetFullPath($CompilerPath)
-    $pattern = '^(?<root>.+?)\\VC\\Tools\\MSVC\\[^\\]+\\bin\\Hostx64\\x64\\cl\.exe$'
+    $installations = [System.Collections.Generic.List[string]]::new()
 
-    if ($fullPath -match $pattern) {
-        return $Matches['root']
-    }
+    $script:VsWhere = Find-VsWhere
 
-    return $null
-}
+    if ($script:VsWhere) {
+        Write-Pass "vswhere found: $script:VsWhere"
 
-function Find-ExistingMSVCInstallation {
-    $installationCandidates = [System.Collections.Generic.List[string]]::new()
-
-    # First, use an already discoverable MSVC compiler. This supports
-    # installations whose Visual Studio Installer metadata is unavailable.
-    $pathCompiler = Get-Application -Name 'cl.exe'
-
-    if ($pathCompiler -and $pathCompiler.Source) {
-        $rootFromPath = Get-VisualStudioRootFromCompiler `
-            -CompilerPath $pathCompiler.Source
-
-        if ($rootFromPath) {
-            $installationCandidates.Add($rootFromPath)
-        }
-    }
-
-    # Also inspect standard Visual Studio install roots. This is a fallback
-    # for an installed compiler that has not yet been added to this process PATH.
-    $visualStudioParents = [System.Collections.Generic.List[string]]::new()
-
-    if (-not [string]::IsNullOrWhiteSpace($script:ProgramFilesX86)) {
-        $visualStudioParents.Add(
-            (Join-Path $script:ProgramFilesX86 'Microsoft Visual Studio')
+        $results = @(
+            & $script:VsWhere -all -products '*' -property installationPath 2>$null
         )
-    }
 
-    if (-not [string]::IsNullOrWhiteSpace($env:ProgramFiles)) {
-        $visualStudioParents.Add(
-            (Join-Path $env:ProgramFiles 'Microsoft Visual Studio')
-        )
-    }
+        $exitCode = $LASTEXITCODE
 
-    foreach ($parent in $visualStudioParents) {
-        if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
-            continue
-        }
+        if ($exitCode -eq 0) {
+            foreach ($result in $results) {
+                $path = "$result".Trim()
 
-        foreach ($yearDirectory in (Get-ChildItem -LiteralPath $parent -Directory -ErrorAction SilentlyContinue)) {
-            foreach ($editionDirectory in (Get-ChildItem -LiteralPath $yearDirectory.FullName -Directory -ErrorAction SilentlyContinue)) {
-                $installationCandidates.Add($editionDirectory.FullName)
-            }
-        }
-    }
-
-    # VSINSTALLDIR is useful when this script is launched from an existing
-    # Visual Studio Developer PowerShell or Developer Command Prompt.
-    if (-not [string]::IsNullOrWhiteSpace($env:VSINSTALLDIR)) {
-        $installationCandidates.Insert(0, $env:VSINSTALLDIR.TrimEnd('\'))
-    }
-
-    $seen = [System.Collections.Generic.HashSet[string]]::new(
-        [System.StringComparer]::OrdinalIgnoreCase
-    )
-
-    foreach ($installation in $installationCandidates) {
-        if (-not $seen.Add($installation)) {
-            continue
-        }
-
-        $vsDevCmd = Join-Path $installation 'Common7\Tools\VsDevCmd.bat'
-        $toolsRoot = Join-Path $installation 'VC\Tools\MSVC'
-
-        if (
-            -not (Test-Path -LiteralPath $vsDevCmd -PathType Leaf) -or
-            -not (Test-Path -LiteralPath $toolsRoot -PathType Container)
-        ) {
-            continue
-        }
-
-        $toolsets = Get-ChildItem -LiteralPath $toolsRoot -Directory -ErrorAction SilentlyContinue |
-            Sort-Object Name -Descending
-
-        foreach ($toolset in $toolsets) {
-            $msvcBin = Join-Path $toolset.FullName 'bin\Hostx64\x64'
-            $compiler = Join-Path $msvcBin 'cl.exe'
-            $linker = Join-Path $msvcBin 'link.exe'
-
-            if (
-                (Test-Path -LiteralPath $compiler -PathType Leaf) -and
-                (Test-Path -LiteralPath $linker -PathType Leaf)
-            ) {
-                return [pscustomobject]@{
-                    Installation = $installation
-                    VsDevCmd     = $vsDevCmd
-                    Compiler     = $compiler
-                    Linker       = $linker
-                    Toolset      = $toolset.Name
+                if (
+                    $path -and
+                    (Test-Path -LiteralPath $path -PathType Container) -and
+                    -not $installations.Contains($path)
+                ) {
+                    $installations.Add($path)
                 }
             }
         }
     }
 
+    # Filesystem fallback for installations not returned by vswhere.
+    $visualStudioRoot = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio'
+
+    if (Test-Path -LiteralPath $visualStudioRoot -PathType Container) {
+        foreach ($year in Get-ChildItem -LiteralPath $visualStudioRoot -Directory -ErrorAction SilentlyContinue) {
+            foreach ($edition in Get-ChildItem -LiteralPath $year.FullName -Directory -ErrorAction SilentlyContinue) {
+                if (
+                    (Test-Path (Join-Path $edition.FullName 'Common7\Tools\VsDevCmd.bat')) -and
+                    -not $installations.Contains($edition.FullName)
+                ) {
+                    $installations.Add($edition.FullName)
+                }
+            }
+        }
+    }
+
+    Write-Info "Found $($installations.Count) Visual Studio installation(s)."
+
+    return @($installations)
+}
+
+function Get-MsvcInstallationDetails {
+    param(
+        [Parameter(Mandatory)]
+        [string]$InstallationPath
+    )
+
+    $compilerRoot = Join-Path $InstallationPath 'VC\Tools\MSVC'
+
+    if (-not (Test-Path -LiteralPath $compilerRoot -PathType Container)) {
+        return $null
+    }
+
+    $versions = Get-ChildItem -LiteralPath $compilerRoot -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending
+
+    foreach ($version in $versions) {
+        $binDirectory = Join-Path $version.FullName 'bin\Hostx64\x64'
+
+        $compiler = Join-Path $binDirectory 'cl.exe'
+        $linker = Join-Path $binDirectory 'link.exe'
+
+        $devCmd = Join-Path $InstallationPath 'Common7\Tools\VsDevCmd.bat'
+
+        if (
+            (Test-Path -LiteralPath $compiler -PathType Leaf) -and
+            (Test-Path -LiteralPath $linker -PathType Leaf) -and
+            (Test-Path -LiteralPath $devCmd -PathType Leaf)
+        ) {
+            return [PSCustomObject]@{
+                InstallationPath = $InstallationPath
+                Version          = $version.Name
+                Compiler         = $compiler
+                Linker           = $linker
+                VsDevCmd         = $devCmd
+            }
+        }
+    }
+
     return $null
 }
 
-function Install-MSVCToolchain {
-    Write-Host ''
-    Write-Status INFO 'MSVC x64 was not found. Installing Visual Studio Build Tools...'
+function Find-CompleteMsvcInstallation {
+    param(
+        [string[]]$Installations
+    )
 
-    $winget = Get-Application -Name 'winget'
+    foreach ($installation in $Installations) {
+        Write-Info "Checking Visual Studio installation: $installation"
+
+        $details = Get-MsvcInstallationDetails -InstallationPath $installation
+
+        if ($details) {
+            Write-Pass "MSVC x64 toolchain found: $($details.Version)"
+            return $details
+        }
+
+        Write-Info 'The installation does not contain a complete MSVC x64 toolchain.'
+    }
+
+    return $null
+}
+
+function Find-VisualStudioInstaller {
+    $candidates = @(
+        (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\setup.exe')
+        (Join-Path $env:ProgramFiles 'Microsoft Visual Studio\Installer\setup.exe')
+    )
+
+    if ($script:VsWhere) {
+        $installerDirectory = Split-Path $script:VsWhere -Parent
+        $candidates += Join-Path $installerDirectory 'setup.exe'
+    }
+
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+# ---------------------------------------------------------------------------
+# Visual Studio workload installation
+# ---------------------------------------------------------------------------
+
+function Install-MsvcWorkload {
+    param(
+        [Parameter(Mandatory)]
+        [string]$InstallerPath,
+
+        [Parameter(Mandatory)]
+        [string]$InstallationPath
+    )
+
+    if ($Check) {
+        throw 'Check mode cannot modify Visual Studio.'
+    }
+
+    if (-not (Test-Path -LiteralPath $InstallerPath -PathType Leaf)) {
+        throw "Visual Studio Installer not found: $InstallerPath"
+    }
+
+    Write-Info 'Adding the Visual Studio C++ Build Tools workload...'
+    Write-Info 'The installer may request administrator approval.'
+
+    # Do not pass --wait to setup.exe modify.
+    # PowerShell waits for the installer process instead.
+    $arguments = 'modify --installPath "{0}" --add {1} --includeRecommended --passive --norestart' -f `
+        $InstallationPath, $script:VisualStudioWorkload
+
+    try {
+        $process = Start-Process `
+            -FilePath $InstallerPath `
+            -ArgumentList $arguments `
+            -Verb RunAs `
+            -Wait `
+            -PassThru `
+            -ErrorAction Stop
+
+        if ($process.ExitCode -notin @(0, 3010)) {
+            throw "Visual Studio Installer failed with exit code $($process.ExitCode)."
+        }
+
+        if ($process.ExitCode -eq 3010) {
+            Write-Warn 'Visual Studio reports that a restart is required.'
+        }
+        else {
+            Write-Pass 'Visual Studio Installer completed successfully.'
+        }
+    }
+    catch {
+        throw "Visual Studio workload modification failed: $($_.Exception.Message)"
+    }
+}
+
+function Install-VisualStudioBuildTools {
+    if ($Check) {
+        throw 'Check mode cannot install Visual Studio Build Tools.'
+    }
+
+    $winget = Find-Executable -Name 'winget.exe'
 
     if (-not $winget) {
-        throw @"
-MSVC x64 is not installed and WinGet was not found.
-
-Install Visual Studio Build Tools manually from:
-https://visualstudio.microsoft.com/visual-cpp-build-tools/
-
-Select the 'Desktop development with C++' workload, including the MSVC
-x64/x86 build tools and a Windows 10/11 SDK. Then run .\rust.ps1 again.
-"@
+        throw 'WinGet is required to install Visual Studio Build Tools automatically.'
     }
 
-    Write-Status INFO 'Requesting the Visual Studio C++ Build Tools workload.'
-    Write-Status INFO 'This installs MSVC cl.exe, link.exe, VsDevCmd.bat, and the recommended Windows SDK.'
+    Write-Info 'No Visual Studio installation was found.'
+    Write-Info 'Installing Visual Studio Build Tools with the C++ workload...'
 
-    # WinGet waits for the Visual Studio bootstrapper to finish. The installer
-    # may request elevation; approve the Windows UAC prompt if one appears.
-    & $winget.Source install `
-        --id Microsoft.VisualStudio.BuildTools `
-        -e `
-        --source winget `
-        --accept-package-agreements `
-        --accept-source-agreements `
-        --override '--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
+    $override = '--wait --quiet --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'
 
-    $installExitCode = $LASTEXITCODE
-
-    if ($installExitCode -ne 0) {
-        throw @"
-WinGet could not complete the Visual Studio Build Tools installation.
-Exit code: $installExitCode
-
-Run PowerShell as Administrator and retry, or install manually from:
-https://visualstudio.microsoft.com/visual-cpp-build-tools/
-
-Choose 'Desktop development with C++' and include the MSVC x64/x86 tools
-and Windows SDK.
-"@
-    }
-
-    Write-Status PASS 'Visual Studio Build Tools installer completed.'
-    Write-Status INFO 'Re-scanning Windows for the installed MSVC x64 toolchain...'
+    Invoke-NativeCommand `
+        -FilePath $winget `
+        -ArgumentList @(
+            'install'
+            '--id'
+            $script:VisualStudioBuildToolsId
+            '--exact'
+            '--source'
+            'winget'
+            '--accept-package-agreements'
+            '--accept-source-agreements'
+            '--override'
+            $override
+        ) `
+        -FailureMessage 'Visual Studio Build Tools installation failed.'
 }
 
-function Get-VisualStudioInstallation {
-    param([switch]$InstallIfMissing)
+function Initialize-VisualStudio {
+    Write-Section 'Initializing the MSVC x64 developer environment...'
 
-    $script:VsWhere = Find-VsWhere
-    $installation = $null
+    $installations = @(Get-VisualStudioInstallations)
 
-    # Prefer Visual Studio Installer's authoritative installation discovery.
-    if ($script:VsWhere) {
-        Write-Status PASS "vswhere found: $script:VsWhere"
+    $details = Find-CompleteMsvcInstallation -Installations $installations
 
-        $vswhereResult = & $script:VsWhere `
-            -latest `
-            -products '*' `
-            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-            -property installationPath
+    if (-not $details) {
+        if ($Check) {
+            throw 'No complete MSVC x64 toolchain was found. Check mode cannot install it.'
+        }
 
-        if ($LASTEXITCODE -eq 0 -and $vswhereResult) {
-            $installation = ($vswhereResult | Select-Object -First 1).Trim()
+        if ($installations.Count -gt 0) {
+            $installer = Find-VisualStudioInstaller
+
+            if (-not $installer) {
+                throw 'Existing Visual Studio installations were found, but setup.exe could not be located.'
+            }
+
+            foreach ($installation in $installations) {
+                Install-MsvcWorkload `
+                    -InstallerPath $installer `
+                    -InstallationPath $installation
+
+                $details = Get-MsvcInstallationDetails -InstallationPath $installation
+
+                if ($details) {
+                    break
+                }
+            }
         }
         else {
-            Write-Status WARN 'vswhere did not report an MSVC x64 installation; checking existing compiler locations.'
-        }
-    }
-    else {
-        Write-Status WARN 'vswhere.exe was not found; checking existing MSVC compiler locations directly.'
-    }
+            Install-VisualStudioBuildTools
 
-    if ($installation) {
-        $vsDevCmd = Join-Path $installation 'Common7\Tools\VsDevCmd.bat'
-
-        if (Test-Path -LiteralPath $vsDevCmd -PathType Leaf) {
-            $script:VsInstallation = $installation
-            $script:VsDevCmd = $vsDevCmd
-        }
-        else {
-            Write-Status WARN "VsDevCmd.bat is missing from the vswhere installation: $vsDevCmd"
-            $installation = $null
+            $installations = @(Get-VisualStudioInstallations)
+            $details = Find-CompleteMsvcInstallation -Installations $installations
         }
     }
 
-    # Fallback: detect a pre-existing x64 MSVC compiler/linker pair, then
-    # recover the owning Visual Studio installation and activate its env.
-    if (-not $installation) {
-        $existing = Find-ExistingMSVCInstallation
+    if (-not $details) {
+        throw @'
+Visual Studio installations were found, but no complete MSVC x64 toolchain
+was detected after the installation operation.
 
-        if ($existing) {
-            $script:VsInstallation = $existing.Installation
-            $script:VsDevCmd = $existing.VsDevCmd
-
-            Write-Status PASS "Existing MSVC installation detected: $($existing.Installation)"
-            Write-Status PASS "Existing MSVC toolset: $($existing.Toolset)"
-            Write-Status PASS "Existing x64 compiler: $($existing.Compiler)"
-            Write-Status PASS "Existing x64 linker: $($existing.Linker)"
-            Write-Status PASS "Developer environment script found: $($existing.VsDevCmd)"
-            return
-        }
+Open Visual Studio Installer, select the Build Tools installation, choose
+Modify, and install the Desktop development with C++ workload.
+'@
     }
 
-    if (-not $script:VsInstallation -or -not $script:VsDevCmd) {
-        if ($InstallIfMissing) {
-            Install-MSVCToolchain
+    $script:VisualStudioPath = $details.InstallationPath
+    $script:VsDevCmd = $details.VsDevCmd
 
-            # Re-run authoritative and fallback detection after installation.
-            Get-VisualStudioInstallation
-            return
-        }
+    Write-Pass "Visual Studio installation: $script:VisualStudioPath"
+    Write-Pass "MSVC toolchain version: $($details.Version)"
 
-        throw @"
-No Visual Studio MSVC x64 installation could be detected after scanning.
+    Import-MsvcEnvironment -VsDevCmd $script:VsDevCmd
 
-If you ran .\rust.ps1 -Check, check mode intentionally does not install
-software. Run .\rust.ps1 without -Check to install Visual Studio Build Tools
-through WinGet.
-
-If automatic installation was already attempted, it may have been cancelled,
-failed, or require a restart. Run the script again after the installer finishes.
-You can also install manually from:
-https://visualstudio.microsoft.com/visual-cpp-build-tools/
-
-The required components are the Desktop development with C++ workload,
-MSVC x64/x86 tools, and a Windows 10/11 SDK.
-"@
-    }
-
-    Write-Status PASS "Visual Studio detected: $script:VsInstallation"
-    Write-Status PASS "Developer environment script found: $script:VsDevCmd"
+    Test-MsvcExecutables
+    Find-WindowsSdk
+    Set-RustBuildEnvironment
+    Test-MsvcBuild
 }
 
-# ============================================================================
-# Activate MSVC x64 Developer Environment
-# ============================================================================
+# ---------------------------------------------------------------------------
+# MSVC developer environment
+# ---------------------------------------------------------------------------
 
-function Initialize-MSVCEnvironment {
-    param([switch]$InstallIfMissing)
-    Write-Host ''
+function Import-MsvcEnvironment {
+    param(
+        [Parameter(Mandatory)]
+        [string]$VsDevCmd
+    )
 
-    Write-Status INFO 'Initializing MSVC x64 developer environment...'
+    Write-Info 'Loading the Visual Studio x64 developer environment...'
 
-    Get-VisualStudioInstallation -InstallIfMissing:$InstallIfMissing
+    if (-not (Test-Path -LiteralPath $VsDevCmd -PathType Leaf)) {
+        throw "VsDevCmd.bat not found: $VsDevCmd"
+    }
 
-    # VsDevCmd must be executed through cmd.exe because it is a batch file.
-    # Export its environment using SET, then import it into this PowerShell
-    # process. No persistent Windows environment variables are modified.
+    $temporaryDirectory = Join-Path ([IO.Path]::GetTempPath()) (
+        'nvim-rust-msvc-' + [guid]::NewGuid().ToString('N')
+    )
 
-    $command = 'call "{0}" -no_logo -arch=x64 -host_arch=x64 >nul && set' -f `
-        $script:VsDevCmd
+    $null = New-Item -ItemType Directory -Path $temporaryDirectory -Force
 
-    $environmentOutput = & $env:ComSpec /d /s /c $command 2>&1
-    $exitCode = $LASTEXITCODE
+    $batchFile = Join-Path $temporaryDirectory 'initialize.cmd'
 
-    if ($exitCode -ne 0) {
-        throw (
-            "VsDevCmd.bat failed to initialize MSVC. Exit code: $exitCode"
+    $batchContent = @(
+        '@echo off'
+        ('call "{0}" -no_logo -arch=x64 -host_arch=x64' -f $VsDevCmd)
+        'if errorlevel 1 exit /b %errorlevel%'
+        'set'
+    )
+
+    try {
+        Set-Content -LiteralPath $batchFile -Value $batchContent -Encoding ASCII
+
+        $output = @(
+            & $env:ComSpec /d /c "`"$batchFile`"" 2>&1
         )
+
+        $exitCode = $LASTEXITCODE
+
+        if ($exitCode -ne 0) {
+            $details = ($output | ForEach-Object { "$_" }) -join [Environment]::NewLine
+            throw "VsDevCmd failed with exit code $exitCode. $details"
+        }
+
+        foreach ($line in $output) {
+            $text = "$line"
+            $separator = $text.IndexOf('=')
+
+            if ($separator -le 0) {
+                continue
+            }
+
+            $name = $text.Substring(0, $separator)
+            $value = $text.Substring($separator + 1)
+
+            [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $temporaryDirectory -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    foreach ($line in $environmentOutput) {
-        $entry = [string]$line
+    if (-not $env:VSCMD_VER) {
+        throw 'Visual Studio developer environment was not initialized.'
+    }
 
-        # Ignore cmd.exe pseudo environment variables such as =C:=
-        if ($entry -match '^([^=]+)=(.*)$') {
-            $name = $Matches[1]
-            $value = $Matches[2]
-
-            [Environment]::SetEnvironmentVariable(
-                $name,
-                $value,
-                [EnvironmentVariableTarget]::Process
-            )
-        }
+    if (-not $env:VCToolsInstallDir) {
+        throw 'VCToolsInstallDir is missing from the Visual Studio environment.'
     }
 
     if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
-        throw (
-            'Visual Studio did not initialize the x64 target architecture.'
-        )
+        throw "Unexpected MSVC target architecture: $env:VSCMD_ARG_TGT_ARCH"
     }
 
-    if ($env:VSCMD_ARG_HOST_ARCH -ne 'x64') {
-        throw (
-            'Visual Studio did not initialize the x64 host architecture.'
-        )
-    }
-
-    if ([string]::IsNullOrWhiteSpace($env:VCToolsInstallDir)) {
-        throw 'VCToolsInstallDir was not initialized by VsDevCmd.'
-    }
-
-    $script:MSVCVersion = $env:VCToolsVersion
-
-    $msvcBin = Join-Path $env:VCToolsInstallDir `
-        'bin\Hostx64\x64'
-
-    $compiler = Join-Path $msvcBin 'cl.exe'
-    $linker = Join-Path $msvcBin 'link.exe'
-
-    if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
-        throw "MSVC x64 compiler is missing: $compiler"
-    }
-
-    if (-not (Test-Path -LiteralPath $linker -PathType Leaf)) {
-        throw "MSVC x64 linker is missing: $linker"
-    }
-
-    $script:MSVCCompiler = $compiler
-    $script:MSVCLinker = $linker
-
-    # Make MSVC tools the first available compiler/linker on PATH.
-    $env:Path = "$msvcBin;$env:Path"
-
-    Write-Status PASS 'MSVC x64 environment activated.'
-    Write-Status PASS "MSVC toolset version: $script:MSVCVersion"
-    Write-Status PASS "MSVC x64 compiler: $script:MSVCCompiler"
-    Write-Status PASS "MSVC x64 linker: $script:MSVCLinker"
+    Write-Pass "Visual Studio developer environment loaded: $env:VSCMD_VER"
+    Write-Pass 'MSVC target architecture: x64'
 }
 
-# ============================================================================
-# Configure Rust and Native Build Tools
-# ============================================================================
+# ---------------------------------------------------------------------------
+# MSVC executable verification
+# ---------------------------------------------------------------------------
 
-function Set-RustMSVCEnvironment {
-    if (
-        -not $script:MSVCCompiler -or
-        -not $script:MSVCLinker
-    ) {
-        throw 'MSVC environment must be initialized before configuring Rust.'
+function Test-MsvcExecutables {
+    Write-Info 'Verifying MSVC compiler and linker...'
+
+    $compiler = Find-Executable -Name 'cl.exe'
+    $linker = Find-Executable -Name 'link.exe'
+
+    if (-not $compiler) {
+        throw 'MSVC compiler cl.exe is not available in the developer environment.'
     }
 
-    # Native build tools using the MSVC compiler.
+    if (-not $linker) {
+        throw 'MSVC linker link.exe is not available in the developer environment.'
+    }
+
+    if (-not $env:VCToolsInstallDir) {
+        throw 'VCToolsInstallDir is missing from the Visual Studio environment.'
+    }
+
+    $expectedBinDirectory = Join-Path $env:VCToolsInstallDir 'bin\Hostx64\x64'
+
+    $expectedCompiler = Join-Path $expectedBinDirectory 'cl.exe'
+    $expectedLinker = Join-Path $expectedBinDirectory 'link.exe'
+
+    $actualCompiler = [IO.Path]::GetFullPath($compiler)
+    $actualLinker = [IO.Path]::GetFullPath($linker)
+
+    if (-not [string]::Equals(
+        $actualCompiler,
+        [IO.Path]::GetFullPath($expectedCompiler),
+        [StringComparison]::OrdinalIgnoreCase
+    )) {
+        throw "The active compiler does not match the selected MSVC x64 toolchain. Expected: $expectedCompiler. Found: $compiler"
+    }
+
+    if (-not [string]::Equals(
+        $actualLinker,
+        [IO.Path]::GetFullPath($expectedLinker),
+        [StringComparison]::OrdinalIgnoreCase
+    )) {
+        throw "The active linker does not match the selected MSVC x64 toolchain. Expected: $expectedLinker. Found: $linker"
+    }
+
+    Write-Pass "MSVC compiler found: $compiler"
+    Write-Pass "MSVC linker found: $linker"
+
+    # Do not use cl.exe /Bv as a success/failure test.
+    # It prints compiler-pass information but can return a nonzero exit code
+    # when no source file is supplied.
+    #
+    # Actual compiler and linker functionality is tested by Test-MsvcBuild.
+}
+
+# ---------------------------------------------------------------------------
+# Windows SDK
+# ---------------------------------------------------------------------------
+
+function Find-WindowsSdk {
+    Write-Info 'Verifying the Windows SDK...'
+
+    $sdkRoots = [System.Collections.Generic.List[string]]::new()
+
+    if ($env:WindowsSdkDir) {
+        $sdkRoot = $env:WindowsSdkDir.TrimEnd('\')
+
+        if (-not $sdkRoots.Contains($sdkRoot)) {
+            $sdkRoots.Add($sdkRoot)
+        }
+    }
+
+    $standardRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10'
+
+    if (
+        (Test-Path -LiteralPath $standardRoot -PathType Container) -and
+        -not $sdkRoots.Contains($standardRoot)
+    ) {
+        $sdkRoots.Add($standardRoot)
+    }
+
+    foreach ($root in $sdkRoots) {
+        $includeRoot = Join-Path $root 'Include'
+        $libraryRoot = Join-Path $root 'Lib'
+
+        if (
+            -not (Test-Path -LiteralPath $includeRoot -PathType Container) -or
+            -not (Test-Path -LiteralPath $libraryRoot -PathType Container)
+        ) {
+            continue
+        }
+
+        $versions = Get-ChildItem -LiteralPath $includeRoot -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending
+
+        foreach ($version in $versions) {
+            $header = Join-Path $version.FullName 'um\Windows.h'
+            $library = Join-Path $libraryRoot "$($version.Name)\um\x64\kernel32.lib"
+
+            if (
+                (Test-Path -LiteralPath $header -PathType Leaf) -and
+                (Test-Path -LiteralPath $library -PathType Leaf)
+            ) {
+                $script:WindowsSdkPath = $root
+
+                Write-Pass "Windows SDK found: $root"
+                Write-Pass "Windows SDK version: $($version.Name)"
+
+                return
+            }
+        }
+    }
+
+    throw @'
+A suitable Windows SDK was not detected.
+
+Open Visual Studio Installer, choose Modify, and install a Windows 10 or
+Windows 11 SDK under Desktop development with C++.
+
+The SDK must include Windows.h and the x64 kernel32.lib library.
+'@
+}
+
+# ---------------------------------------------------------------------------
+# Rust build environment
+# ---------------------------------------------------------------------------
+
+function Set-RustBuildEnvironment {
+    Write-Info 'Configuring process-level Rust MSVC build variables...'
+
     $env:CC = 'cl.exe'
     $env:CXX = 'cl.exe'
 
     $env:CC_x86_64_pc_windows_msvc = 'cl.exe'
     $env:CXX_x86_64_pc_windows_msvc = 'cl.exe'
 
-    # Cargo must use the MSVC x64 linker for the Rust MSVC target.
     $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = 'link.exe'
 
-    # Ensure the target is available in the current Rust environment.
-    $env:RUSTUP_TOOLCHAIN = $script:Toolchain
-
-    Write-Status PASS 'Native CC configured to use MSVC cl.exe.'
-    Write-Status PASS 'Native CXX configured to use MSVC cl.exe.'
-    Write-Status PASS 'Cargo linker configured to use MSVC link.exe.'
-    Write-Status PASS "Rust toolchain selected for this process: $script:Toolchain"
+    Write-Pass 'Rust MSVC build environment configured for this process.'
 }
 
-# ============================================================================
-# Verify Actual MSVC Compiler and Linker
-# ============================================================================
+# ---------------------------------------------------------------------------
+# Actual compiler and linker test
+# ---------------------------------------------------------------------------
 
-function Test-MSVCExecutables {
+function Test-MsvcBuild {
+    Write-Info 'Testing MSVC compilation, linking, and Windows SDK integration...'
+
+    $temporaryDirectory = Join-Path ([IO.Path]::GetTempPath()) (
+        'nvim-rust-build-' + [guid]::NewGuid().ToString('N')
+    )
+
+    $null = New-Item -ItemType Directory -Path $temporaryDirectory -Force
+
+    $sourceFile = Join-Path $temporaryDirectory 'test.cpp'
+    $executable = Join-Path $temporaryDirectory 'test.exe'
+
+    $source = @'
+#include <Windows.h>
+
+int main()
+{
+    return GetCurrentProcessId() == 0 ? 1 : 0;
+}
+'@
+
+    try {
+        Set-Content -LiteralPath $sourceFile -Value $source -Encoding ASCII
+
+        $compiler = Find-Executable -Name 'cl.exe'
+
+        if (-not $compiler) {
+            throw 'cl.exe is unavailable.'
+        }
+
+        Invoke-NativeCommand `
+            -FilePath $compiler `
+            -ArgumentList @(
+                '/nologo'
+                '/EHsc'
+                '/W4'
+                "/Fe:$executable"
+                $sourceFile
+            ) `
+            -FailureMessage 'MSVC compilation or linking failed.'
+
+        if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+            throw 'The MSVC test executable was not produced.'
+        }
+
+        & $executable
+
+        $exitCode = $LASTEXITCODE
+
+        if ($exitCode -ne 0) {
+            throw "The compiled MSVC test program failed with exit code $exitCode."
+        }
+
+        Write-Pass 'MSVC compilation and linking test passed.'
+        Write-Pass 'Windows SDK header and library integration passed.'
+    }
+    finally {
+        Remove-Item -LiteralPath $temporaryDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# ---------------------------------------------------------------------------
+# Summary
+# ---------------------------------------------------------------------------
+
+function Show-EnvironmentSummary {
+    Write-Section 'Rust development environment summary'
+
+    Write-Host "Rustup:        $script:Rustup"
+    Write-Host "Toolchain:     $script:RustToolchain"
+    Write-Host "Rust target:   $script:RustTarget"
+    Write-Host "MSVC:          $script:VisualStudioPath"
+    Write-Host "Windows SDK:   $script:WindowsSdkPath"
+    Write-Host "Build target:  x64-pc-windows-msvc"
+    Write-Host "Compiler:      $env:CC"
+    Write-Host "C++ compiler:  $env:CXX"
+    Write-Host "Linker:        $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER"
+
     Write-Host ''
 
-    Write-Status INFO 'Verifying actual MSVC x64 compiler and linker...'
-
-    $compilerCommand = Get-Application -Name 'cl.exe'
-    $linkerCommand = Get-Application -Name 'link.exe'
-
-    if (-not $compilerCommand) {
-        Write-Failure 'MSVC cl.exe is not discoverable through PATH.'
+    if ($Check) {
+        Write-Pass 'Rust and MSVC environment verification completed.'
     }
-    elseif (
-        $compilerCommand.Source -ine $script:MSVCCompiler
-    ) {
-        Write-Failure (
-            "Unexpected compiler selected: $($compilerCommand.Source)"
-        )
+    elseif ($Update) {
+        Write-Pass 'Rust dependencies and stable toolchain update completed.'
     }
     else {
-        Write-Status PASS (
-            "Selected MSVC compiler: $($compilerCommand.Source)"
-        )
-    }
-
-    if (-not $linkerCommand) {
-        Write-Failure 'MSVC link.exe is not discoverable through PATH.'
-    }
-    elseif (
-        $linkerCommand.Source -ine $script:MSVCLinker
-    ) {
-        Write-Failure (
-            "Unexpected linker selected: $($linkerCommand.Source)"
-        )
-    }
-    else {
-        Write-Status PASS (
-            "Selected MSVC linker: $($linkerCommand.Source)"
-        )
-    }
-
-    Write-Status INFO 'Checking compiler version...'
-
-    $compilerOutput = & $script:MSVCCompiler /Bv 2>&1
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Failure 'MSVC compiler version check failed.'
-    }
-    else {
-        $compilerOutput |
-            Select-Object -First 5 |
-            ForEach-Object {
-                Write-Host $_
-            }
-
-        Write-Status PASS 'MSVC compiler is executable.'
-    }
-
-    Write-Status INFO 'Checking MSVC linker...'
-
-    $linkerOutput = & $script:MSVCLinker /? 2>&1
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Failure 'MSVC linker verification failed.'
-    }
-    else {
-        $linkerOutput |
-            Select-Object -First 3 |
-            ForEach-Object {
-                Write-Host $_
-            }
-
-        Write-Status PASS 'MSVC linker is executable.'
-    }
-
-    if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
-        Write-Failure 'MSVC target architecture is not x64.'
-    }
-    else {
-        Write-Status PASS 'MSVC target architecture: x64.'
-    }
-
-    if ($env:VSCMD_ARG_HOST_ARCH -ne 'x64') {
-        Write-Failure 'MSVC host architecture is not x64.'
-    }
-    else {
-        Write-Status PASS 'MSVC host architecture: x64.'
+        Write-Pass 'Rust dependencies and MSVC environment are ready.'
     }
 }
 
-# ============================================================================
-# Windows SDK Detection and Verification
-# ============================================================================
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
 
-function Get-WindowsSdkRoot {
-    $registryPaths = @(
-        'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
-        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows Kits\Installed Roots'
-    )
-
-    foreach ($registryPath in $registryPaths) {
-        if (-not (Test-Path $registryPath)) {
-            continue
-        }
-
-        $properties = Get-ItemProperty `
-            -Path $registryPath `
-            -ErrorAction SilentlyContinue
-
-        if (
-            $properties -and
-            -not [string]::IsNullOrWhiteSpace($properties.KitsRoot10)
-        ) {
-            return $properties.KitsRoot10.TrimEnd('\')
-        }
-    }
-
-    $fallback = Join-Path $script:ProgramFilesX86 'Windows Kits\10'
-
-    if (Test-Path $fallback -PathType Container) {
-        return $fallback
-    }
-
-    return $null
-}
-
-function Test-WindowsSdk {
-    Write-Host ''
-
-    Write-Status INFO 'Checking Windows SDK x64 libraries...'
-
-    $script:WindowsSdkRoot = Get-WindowsSdkRoot
-
-    if (-not $script:WindowsSdkRoot) {
-        Write-Failure 'Windows SDK installation root was not found.'
-        return
-    }
-
-    $includeRoot = Join-Path $script:WindowsSdkRoot 'Include'
-    $libRoot = Join-Path $script:WindowsSdkRoot 'Lib'
-
-    if (-not (Test-Path $includeRoot -PathType Container)) {
-        Write-Failure "Windows SDK Include directory is missing: $includeRoot"
-        return
-    }
-
-    if (-not (Test-Path $libRoot -PathType Container)) {
-        Write-Failure "Windows SDK Lib directory is missing: $libRoot"
-        return
-    }
-
-    $includeVersions = @(
-        Get-ChildItem -LiteralPath $includeRoot -Directory |
-            Select-Object -ExpandProperty Name
-    )
-
-    $libVersions = @(
-        Get-ChildItem -LiteralPath $libRoot -Directory |
-            Select-Object -ExpandProperty Name
-    )
-
-    $matchingVersions = @(
-        $includeVersions |
-            Where-Object {
-                $libVersions -contains $_
-            } |
-            Sort-Object -Descending
-    )
-
-    if ($matchingVersions.Count -eq 0) {
-        Write-Failure (
-            'No matching Windows SDK Include and Lib versions were found.'
-        )
-        return
-    }
-
-    $validSdk = $null
-
-    foreach ($version in $matchingVersions) {
-        $sdkInclude = Join-Path $includeRoot $version
-        $sdkLib = Join-Path $libRoot "$version\um\x64"
-
-        $umHeader = Join-Path $sdkInclude 'um\Windows.h'
-        $sharedHeader = Join-Path $sdkInclude 'shared\Windows.h'
-        $kernelLib = Join-Path $sdkLib 'kernel32.lib'
-
-        if (
-            (Test-Path $umHeader -PathType Leaf) -and
-            (Test-Path $sharedHeader -PathType Leaf) -and
-            (Test-Path $kernelLib -PathType Leaf)
-        ) {
-            $validSdk = $version
-            break
-        }
-    }
-
-    if (-not $validSdk) {
-        Write-Failure (
-            'Windows SDK x64 headers or kernel32.lib are missing.'
-        )
-        return
-    }
-
-    $script:WindowsSdkVersion = $validSdk
-
-    Write-Status PASS "Windows SDK root: $script:WindowsSdkRoot"
-    Write-Status PASS "Windows SDK version: $validSdk"
-    Write-Status PASS 'Windows SDK headers found.'
-    Write-Status PASS 'Windows SDK x64 libraries found.'
-}
-
-# ============================================================================
-# Rust Target Verification
-# ============================================================================
-
-function Test-RustTarget {
-    Write-Host ''
-
-    Write-Status INFO "Checking Rust target: $script:Target..."
-
-    $targets = & $script:RustupPath target list `
-        --toolchain $script:Toolchain `
-        --installed
-
-    if ($LASTEXITCODE -ne 0) {
-        Write-Failure 'Unable to list installed Rust targets.'
-        return
-    }
-
-    if ($targets -contains $script:Target) {
-        Write-Status PASS "Rust target installed: $script:Target"
-    }
-    else {
-        if ($Check) {
-            Write-Failure "Rust target is missing: $script:Target"
-            return
-        }
-
-        Write-Status INFO "Installing Rust target: $script:Target"
-
-        Invoke-Rustup -Arguments @(
-            'target'
-            'add'
-            $script:Target
-            '--toolchain'
-            $script:Toolchain
-        )
-
-        Write-Status PASS "Rust target installed: $script:Target"
-    }
-}
-
-# ============================================================================
-# Main Execution
-# ============================================================================
-
-try {
+function Invoke-Main {
     if ($Check -and $Update) {
-        throw 'Use either -Check or -Update, not both.'
+        throw 'The -Check and -Update options cannot be used together.'
     }
 
     Write-Host ''
+    Write-Info 'Preparing Rust dependencies for nvim-config...'
 
-    Write-Status INFO (
-        'Preparing Rust dependencies for nvim-config...'
-    )
+    if ($Check) {
+        Write-Info 'Mode: Check (verification only).'
+    }
+    elseif ($Update) {
+        Write-Info 'Mode: Update (provision missing dependencies and update stable Rust).'
+    }
+    else {
+        Write-Info 'Mode: Install (provision missing dependencies).'
+    }
 
-    Test-PowerShellVersion
-    Test-Windows
-
+    Test-Platform
     Update-ProcessPath
 
-    # Rustup installation and detection.
-    if ($Check) {
-        Test-Rustup
-    }
-    else {
-        Test-Rustup -InstallIfMissing
-    }
+    Initialize-Rustup
+    Initialize-VisualStudio
 
-    Test-RustVersions
+    Show-EnvironmentSummary
+}
 
-    # Initialize the actual Visual Studio x64 build environment.
-    Initialize-MSVCEnvironment -InstallIfMissing:(-not $Check)
-
-    # Configure Rust and native builds to use MSVC.
-    Set-RustMSVCEnvironment
-
-    # Verify the compiler and linker selected by PATH.
-    Test-MSVCExecutables
-
-    # Verify Windows SDK headers and libraries.
-    Test-WindowsSdk
-
-    if ($Check) {
-        Write-Status INFO 'Check mode: Rust installation is disabled.'
-
-        if (Test-ToolchainInstalled) {
-            Write-Status PASS "$script:Toolchain is installed."
-        }
-        else {
-            Write-Failure "$script:Toolchain is not installed."
-        }
-    }
-    else {
-        Install-Toolchain
-
-        if ($Update) {
-            Update-Toolchain
-        }
-
-        Update-ProcessPath
-
-        # Re-activate MSVC after PATH refresh.
-        Initialize-MSVCEnvironment
-        Set-RustMSVCEnvironment
-
-        Install-Components
-    }
-
-    # Verify components, targets, and Rust executables.
-    Test-Components
-    Test-RustTarget
-    Test-RustCommands
-
-    Write-Host ''
-
-    if ($script:Failed) {
-        Write-Status FAIL (
-            'Rust dependency verification completed with failures.'
-        )
-
-        exit 1
-    }
-
-    Write-Host ''
-    Write-Status PASS 'MSVC x64 compiler selected.'
-    Write-Status PASS 'MSVC x64 linker selected.'
-    Write-Status PASS 'Cargo configured to use MSVC link.exe.'
-    Write-Status PASS 'Rust target: x86_64-pc-windows-msvc.'
-
-    Write-Status PASS (
-        'Rust dependency installation and verification completed.'
-    )
-
-    Write-Host ''
-    Write-Status INFO (
-        'MSVC environment changes apply only to this PowerShell process.'
-    )
-    Write-Status INFO (
-        'Run this script again in a new terminal before building Rust projects.'
-    )
-
-    exit 0
+try {
+    Invoke-Main
 }
 catch {
     Write-Host ''
+    Write-Fail $_.Exception.Message
 
-    Write-Status FAIL $_.Exception.Message
+    if ($_.ScriptStackTrace) {
+        Write-Host ''
+        Write-Host $_.ScriptStackTrace -ForegroundColor DarkGray
+    }
+
+    Write-Host ''
+
+    if ($Check) {
+        Write-Info 'Check mode does not install or modify software.'
+    }
+
+    if (
+        $_.Exception.Message -match 'Visual Studio|MSVC|Windows SDK|VsDevCmd|C\+\+'
+    ) {
+        Write-Host 'Visual Studio recovery instructions:' -ForegroundColor Yellow
+        Write-Host '  1. Open Visual Studio Installer.'
+        Write-Host '  2. Select the installed Build Tools instance.'
+        Write-Host '  3. Choose Modify.'
+        Write-Host '  4. Install Desktop development with C++.'
+        Write-Host '  5. Ensure a Windows 10 or Windows 11 SDK is selected.'
+        Write-Host ''
+        Write-Host "Manual installation: $script:VisualStudioInstallerUrl"
+    }
 
     exit 1
 }
+

@@ -2,373 +2,428 @@
 
 A native-first, modular Neovim configuration built incrementally around Neovim's built-in capabilities.
 
-> **Minimum installation. Compose the rest.**
+> Minimum installation. Compose the rest.
 
-The project prioritizes minimal installation, explicit plugin evaluation, reproducible setup, and stage-by-stage validation. It uses Neovim's native plugin manager and APIs wherever practical, introducing external plugins only when they provide a clear architectural benefit.
+`nvim-config` is a modular Neovim configuration focused on minimal installation, explicit plugin evaluation, reproducible setup, and incremental development.
 
-## Overview
+The project prioritizes Neovim's native capabilities and introduces external plugins only when they provide a clear architectural or workflow benefit.
 
-`nvim-config` is a standalone Neovim configuration built around a modular, native-first architecture.
+Plugin management uses Neovim's native `vim.pack` API rather than a third-party plugin manager such as `lazy.nvim`.
 
-Its primary objectives are to:
+The configuration is developed through defined implementation stages. Each stage has its own scope, validation requirements, and acceptance criteria. Implementation, technical validation, and formal stage acceptance are tracked separately.
 
-- Minimize external dependencies.
-- Prefer built-in Neovim functionality.
-- Keep configuration modules focused and maintainable.
-- Evaluate plugins against explicit architectural requirements.
-- Separate Neovim plugins from external executables.
-- Validate features through automated and interactive testing.
-- Maintain clear implementation and acceptance criteria.
-
-The configuration uses Neovim's native `vim.pack` for plugin management rather than third-party plugin managers such as `lazy.nvim`.
+---
 
 ## Requirements
 
 ### Core requirements
 
-- [Neovim](https://neovim.io/doc/install/) 0.12.0 or later.
-- [Git](https://git-scm.com/).
-- [fd](https://github.com/sharkdp/fd) for file and directory discovery.
-- [fzf](https://github.com/junegunn/fzf) for the independent `fzf-lua` fuzzy-finding workflow.
-- [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`) for content-search workflows.
+- **Neovim 0.12.0 or later**
+- **Git**
+- **fd** — file and directory discovery
+- **fzf** — required by the independent `fzf-lua` fuzzy-finding workflow
+- **ripgrep (`rg`)** — content-search workflows
 
-Neovim plugins do not automatically install these external executables. Install and manage them separately using the platform-specific dependency procedures.
+### Optional tools
+
+- **lazygit** — terminal-based Git interface
+- **ast-grep** — structural code search and pattern matching
+
+Additional tools may be required by individual language packs, formatters, linters, language servers, debuggers, and other integrations.
+
+See [External Tools](docs/architecture/external-tools.md) for the external dependency inventory and their roles.
+
+> Plugins do not automatically install their external executables. Install and verify external tools separately, and make sure they are available in Neovim's `PATH`.
 
 ---
 
-## Windows Installation
+## Installation
 
+Configuration installation and external dependency provisioning are separate operations.
 
-Windows installation uses Neovim's standard configuration and runtime-data directories. Run the following commands in PowerShell 7.
+- **Configuration installation** places the Neovim configuration in the appropriate configuration directory.
+- **Dependency provisioning** installs and verifies external executables required by the configuration.
 
-**1. Install Windows dependencies**
+### Windows
 
-Follow the [Windows Installation Guide](docs/architecture/win-install.md) to provision and verify the external tools required by `nvim-config`.
+Windows installation uses PowerShell 7 and Neovim's standard Windows configuration and runtime-data directories.
 
-**2. Back up existing Neovim runtime data**
+See the [Windows Installation Guide](docs/platforms/windows/installation.md) for the complete procedure.
 
-The runtime-data directory stores Neovim-managed data, including installed plugins. Back it up before installing the configuration.
+#### 1. Back up existing runtime data
+
+If the existing Neovim runtime-data directory is present, back it up before proceeding.
 
 ```powershell
-$DataPath = Join-Path $env:LOCALAPPDATA 'nvim-data'
-$DataBackupPath = Join-Path $env:LOCALAPPDATA 'nvim-data.bak'
+$dataPath = Join-Path $env:LOCALAPPDATA "nvim-data"
+$backupPath = Join-Path $env:LOCALAPPDATA "nvim-data.bak"
 
-if (Test-Path -LiteralPath $DataPath) {
-    if (Test-Path -LiteralPath $DataBackupPath) {
-        throw "Runtime-data backup already exists: $DataBackupPath"
+if (Test-Path $dataPath) {
+    if (Test-Path $backupPath) {
+        throw "Backup already exists: $backupPath"
     }
 
-    Rename-Item -LiteralPath $DataPath -NewName 'nvim-data.bak'
+    Rename-Item -Path $dataPath -NewName "nvim-data.bak"
 }
 ```
 
-If the runtime-data directory exists, it is renamed to `nvim-data.bak`. If it does not exist, no backup is necessary. The command stops if the backup destination already exists.
-
-**3. Clone nvim-config**
-
-Clone the repository directly into Neovim's standard configuration directory:
+#### 2. Clone the configuration
 
 ```powershell
-git clone https://github.com/hetfs/nvim-config.git "$env:LOCALAPPDATA\nvim"
+$configPath = Join-Path $env:LOCALAPPDATA "nvim"
+
+if (Test-Path $configPath) {
+    throw "Neovim configuration directory already exists: $configPath"
+}
+
+git clone https://github.com/USERNAME/nvim-config.git $configPath
 ```
 
-The configuration is then available at:
+Replace `USERNAME` with the repository owner's GitHub username.
+
+#### 3. Optionally remove Git metadata
+
+If you do not want to keep the cloned repository's Git metadata:
+
+```powershell
+Remove-Item -Recurse -Force (Join-Path $configPath ".git")
+```
+
+This is optional. Keep `.git` if you want to pull updates or manage the configuration as a Git repository.
+
+#### 4. Provision external dependencies
+
+Run the Windows dependency entry point from the cloned repository:
+
+```powershell
+Set-Location $configPath
+.\scripts\windows\win-depend.ps1
+```
+
+This provisions and verifies the external dependencies managed by the project's Windows dependency scripts.
+
+Dependency provisioning is separate from configuration installation. It is not automatically performed by launching Neovim.
+
+#### 5. Launch Neovim
+
+```powershell
+nvim
+```
+
+On the first launch, Neovim loads the configuration and initializes its configured plugins through `vim.pack`.
+
+For additional Windows-specific configuration instructions, see the [Windows Configuration Guide](docs/platforms/windows/configuration.md).
+
+### Linux
+
+See the [Linux Installation Guide](docs/platforms/linux/installation.md) for the complete procedure.
+
+#### 1. Back up the existing configuration
+
+```bash
+if [ -d "$HOME/.config/nvim" ]; then
+    mv "$HOME/.config/nvim" "$HOME/.config/nvim.bak"
+fi
+```
+
+Back up existing Neovim data, state, or cache directories separately if you want to preserve them.
+
+#### 2. Clone the configuration
+
+```bash
+git clone https://github.com/USERNAME/nvim-config.git "$HOME/.config/nvim"
+```
+
+Replace `USERNAME` with the repository owner's GitHub username.
+
+#### 3. Optionally remove Git metadata
+
+```bash
+rm -rf "$HOME/.config/nvim/.git"
+```
+
+Keep `.git` if you want to manage updates through Git.
+
+#### 4. Install external dependencies
+
+Install the required external tools using your distribution's package manager or the tools' official installation instructions.
+
+See [External Tools](docs/architecture/external-tools.md) for the dependency list.
+
+#### 5. Launch Neovim
+
+```bash
+nvim
+```
+
+Neovim loads the configuration and initializes its configured plugins.
+
+### macOS
+
+The configuration is designed around Neovim's standard configuration directory and native plugin management.
+
+Install Neovim, Git, and the external tools required by your workflows. Then clone the repository into:
 
 ```text
-%LOCALAPPDATA%\nvim
+~/.config/nvim
 ```
 
-**4. Remove the repository's Git metadata (optional)**
-
-By default, the cloned configuration retains the original repository's Git history and remote configuration.
-
-If you prefer to manage the installed configuration independently using your own Git repository, remove the original `.git` directory:
-
-```powershell
-Remove-Item -LiteralPath "$env:LOCALAPPDATA\nvim\.git" -Recurse -Force
-```
-
-This step is optional. Skip it if you want to retain the original repository history and remote configuration.
-
-**5. Start Neovim**
-
-Launch Neovim to load and initialize the configuration:
-
-```powershell
+```bash
+git clone https://github.com/USERNAME/nvim-config.git "$HOME/.config/nvim"
 nvim
 ```
 
-The first launch may take some time while Neovim initializes the configuration and provisions its plugins.
+Replace `USERNAME` with the repository owner's GitHub username.
 
 ---
 
-## Linux Installation
+## Project structure
 
-Linux installation uses Neovim's standard configuration directory.
+The configuration separates shared infrastructure, plugin configuration, and language-specific integrations.
 
-**1. Back up existing Neovim files**
-
-Back up the existing configuration directory:
-
-```bash
-mv ~/.config/nvim{,.bak}
+```text
+nvim-config/
+├── init.lua
+├── lua/
+│   ├── config/
+│   │   ├── dap/
+│   │   └── ...
+│   ├── langs/
+│   └── plugins/
+├── scripts/
+│   ├── smoke-tests/
+│   └── windows/
+├── docs/
+│   ├── architecture/
+│   ├── decisions/
+│   ├── languages/
+│   ├── maintenance/
+│   ├── platforms/
+│   └── plugins/
+├── .editorconfig
+├── .gitattributes
+├── .markdownlint-cli2.yaml
+├── LICENSE
+├── README.md
+└── stylua.toml
 ```
 
-Optionally, back up the data, state, and cache directories as well:
+The configuration is organized around a few responsibilities:
 
-```bash
-mv ~/.local/share/nvim{,.bak}
-mv ~/.local/state/nvim{,.bak}
-mv ~/.cache/nvim{,.bak}
-```
+- `init.lua` — configuration entry point.
+- `lua/config/` — shared configuration infrastructure and behavior.
+- `lua/langs/` — language packs and language-specific feature modules.
+- `lua/plugins/` — plugin specifications and configuration.
+- `scripts/` — validation and platform-specific dependency provisioning.
+- `docs/` — architecture, decisions, language support, platform instructions, plugin documentation, and maintenance guidance.
 
-Run each command only when its source directory exists and the corresponding `.bak` destination does not already exist. These commands rename directories rather than copy them.
-
-**2. Clone nvim-config**
-
-Clone the repository into Neovim's standard configuration directory:
-
-```bash
-git clone https://github.com/hetfs/nvim-config.git ~/.config/nvim
-```
-
-**3. Remove the repository's Git metadata (optional)**
-
-Remove the original `.git` directory if you prefer to initialize and manage the configuration in your own Git repository:
-
-```bash
-rm -rf ~/.config/nvim/.git
-```
-
-This step is optional. Keep the directory if you want to retain the original repository history and remote configuration.
-
-**4. Start Neovim**
-
-```bash
-nvim
-```
-
-Linux dependency provisioning documentation is coming soon. Until it is available, install the external tools required by the language packs and workflows you intend to use.
+The language registry discovers language packs using the project's established pack structure. Feature modules such as `dap.lua` are not independent language packs and should not be registered as such.
 
 ---
 
-### Installation notes
+## Design principles
 
-- **Git is required** to clone the repository.
-- Back up existing Neovim directories before installation. The documented backup commands rename directories rather than copy them.
-- On Windows, the runtime-data backup is performed only when the source directory exists. The command stops if `nvim-data.bak` already exists.
-- On Linux, run backup commands only when the corresponding source directories exist and their backup destinations are available.
-- Removing `.git` is optional. Keep it if you want to retain the original repository history and remote configuration.
-- The configuration requires **Neovim 0.12.0 or later**.
-- The first launch may take some time while Neovim initializes the configuration and provisions its plugins.
+### Native-first
+
+Prefer Neovim's built-in APIs and capabilities before introducing external plugins.
+
+Examples include:
+
+- Native LSP configuration and activation APIs.
+- Native snippet support through `vim.snippet`.
+- Native package management through `vim.pack`.
+- Native Lua modules and configuration loading.
+
+### Explicit plugin admission
+
+A plugin is not included simply because it is popular or widely used.
+
+Evaluate each candidate based on:
+
+- Architectural fit.
+- Actual workflow benefit.
+- Maintenance and compatibility.
+- Dependency requirements.
+- Configuration complexity.
+- Replaceability.
+- Available native alternatives.
+
+See [Plugin Admission Policy](docs/plugins/plugin-policy.md).
+
+### Modular configuration
+
+Keep shared infrastructure separate from language-specific behavior and plugin implementation details.
+
+Modules should have clear responsibilities and predictable loading behavior.
+
+### Reproducibility
+
+Keep external dependencies, plugin activation, configuration behavior, and validation requirements explicit.
+
+### Testability
+
+Validate configuration loading, module behavior, and interactive workflows independently.
+
+A successful syntax check does not establish that an interactive feature works correctly.
+
+### Replaceability
+
+Avoid unnecessary coupling between shared configuration and individual plugins. Prefer clear interfaces and native APIs where practical.
+
+### Explicit state changes
+
+Operations that change persistent state, such as session writes and project navigation, should be deliberate rather than hidden side effects.
 
 ---
 
-## Language Support
+## Language support
 
-Stage 13 organizes language-specific configuration into focused packs under `lua/langs/`.
+Language-specific configuration is organized under `lua/langs/`.
 
-Each pack contributes language metadata through the existing language registry.
+The language-pack architecture separates language metadata and tooling from shared configuration infrastructure.
 
-The current implementation includes **17 language and tooling integrations**:
+Language packs contribute metadata through the existing registry. Shared modules use that metadata to configure language tooling without duplicating common behavior.
 
-- 12 core language groups.
-- 5 additional integrations.
-- 4 future language candidates tracked separately.
+### Supported language and tooling groups
 
-<details>
-<summary><strong>Core languages</strong></summary>
+The project currently organizes its language support into 17 integrations.
 
-The following languages form the core language baseline.
+**Core language groups**
 
-| Language              | Classification |
-| --------------------- | -------------- |
-| C                     | Core           |
-| HTML                  | Core           |
-| JavaScript/TypeScript | Core           |
-| JSON                  | Core           |
-| Lua                   | Core           |
-| Markdown              | Core           |
-| PowerShell            | Core           |
-| Python                | Core           |
-| Rust                  | Core           |
-| Shell                 | Core           |
-| TOML                  | Core           |
-| YAML                  | Core           |
+- C
+- HTML
+- JavaScript and TypeScript
+- JSON
+- Lua
+- Markdown
+- PowerShell
+- Python
+- Rust
+- Shell
+- TOML
+- YAML
 
-</details>
+**Additional integrations**
 
-<details>
-<summary><strong>Additional integrations</strong></summary>
+- C++
+- Docker
+- Go
+- MDX
+- SQL
 
-| Language or format | Classification |
-| ------------------ | -------------- |
-| C++                | Additional     |
-| Docker             | Additional     |
-| Go                 | Additional     |
-| MDX                | Additional     |
-| SQL                | Additional     |
-
-C++ is maintained separately from the core C integration. MDX is also tracked separately from Markdown.
-
-</details>
-
-<details>
-<summary><strong>Future language support</strong></summary>
-
-The following languages are candidates for future implementation:
+**Future candidates**
 
 - Java
 - Kotlin
 - Swift
 - Zig
 
-Each candidate requires an independent evaluation covering:
+The future candidates are not part of the current supported integration count.
 
-- Language-server support.
-- Formatting and linting tools.
-- Tree-sitter parser availability.
-- External dependencies.
-- Platform compatibility.
-- Architectural fit.
-- Validation requirements.
+### Language-pack architecture
 
-</details>
+The language-pack design follows these principles:
 
-<details>
-<summary><strong>Language pack architecture</strong></summary>
+- Language-specific settings and tooling metadata belong in the appropriate pack.
+- Shared infrastructure remains outside individual language packs.
+- Language discovery uses the existing registry.
+- LSP configuration uses Neovim's native APIs.
+- Formatting and diagnostics remain separate concerns.
+- External executables are managed independently from plugin configuration.
+- Language-specific feature modules do not automatically become language-pack registry entries.
+- New integrations must be validated for LSP attachment, diagnostics, formatting, parser support, and relevant interactive workflows.
 
-Language packs reuse the existing Neovim configuration architecture. They do not introduce a separate language-server manager or install external tools during Neovim startup.
+For example, a language pack may expose language metadata while a separate `dap.lua` module provides debugger configuration. The debugger module is a feature module, not another language pack.
 
-The implementation follows these principles:
+### Language documentation
 
-- Use Neovim's native LSP APIs for configuration and activation.
-- Keep language-specific settings and tooling metadata within their respective packs.
-- Aggregate pack metadata through the existing language registry.
-- Keep formatting and diagnostics as separate workflows.
-- Manage external tools independently from Neovim plugins.
-- Validate actual language-server attachment, diagnostics, formatting, parser behavior, and interactive workflows.
-- The configuration follows a modular architecture that prioritizes native Neovim capabilities and explicit integration boundaries.
+See:
 
-</details>
-
-<details>
-<summary><strong>Design principles</strong></summary>
-
-- **Native-first:** Prefer Neovim's built-in capabilities before introducing plugins.
-- **Native plugin management:** Use Neovim's built-in `vim.pack`, not `lazy.nvim`.
-- **Modularity:** Keep configuration modules focused and maintainable.
-- **Explicit plugin admission:** Evaluate necessity, dependencies, maintenance, and native alternatives before accepting a plugin.
-- **Stage-aware implementation:** Introduce features within their assigned roadmap stages.
-- **Reproducibility:** Document requirements, dependencies, and architectural decisions.
-- **Testability:** Validate implementations and maintain regression coverage.
-- **Replaceability:** Retire or replace plugins when evidence justifies the change.
-- **Explicit activation:** Installing a shared plugin repository does not automatically enable every module it provides.
-- **Direct loading:** Keep configuration module loading explicit in the root `init.lua`.
-- **External dependency separation:** Plugins do not automatically install the executables or language servers they use.
-- **Explicit state changes:** Keep session operations deliberate and distinguish project root detection from automatic working-directory changes.
-- **Behavior-based verification:** Distinguish successful registration and configuration checks from verified interactive behavior.
-
-</details>
-
-<details>
-<summary><strong>Configuration architecture</strong></summary>
-
-The configuration uses focused modules and explicit integration boundaries.
-
-Language-specific configuration lives under `lua/langs/`, while shared functionality remains within the existing configuration modules.
-
-The architecture avoids introducing duplicate frameworks for functionality already provided by Neovim or existing project modules.
-
-</details>
+- [Language Support Architecture](docs/architecture/language-support.md)
+- [Adding a Language](docs/architecture/adding-a-language.md)
+- [Language-specific documentation](docs/languages/)
 
 ---
 
-## Core Workflows
+## Core workflows
 
-<details>
-<summary><strong>Native LSP</strong></summary>
+### Native LSP
 
-The configuration uses Neovim's native APIs:
+The configuration uses Neovim's native LSP APIs:
 
-- `vim.lsp.config()`
-- `vim.lsp.enable()`
+- `vim.lsp.config()` for server configuration.
+- `vim.lsp.enable()` for server activation.
 
-These APIs handle language-server configuration and activation.
+Shared LSP attachment behavior is separated from individual server configuration.
 
-Shared attachment behavior is maintained separately from language-specific server settings.
+The configuration uses supporting integrations such as `nvim-lspconfig` and `lazydev.nvim` where appropriate. Language-server executables remain external dependencies and must be installed separately.
 
-`nvim-lspconfig` and `lazydev.nvim` provide supporting integration where required. Language-server executables remain external dependencies.
+See [LSP Architecture](docs/architecture/lsp.md) and [LSP Configuration Decisions](docs/decisions/lsp-configuration.md).
 
-</details>
-
-<details>
-<summary><strong>Completion and snippets</strong></summary>
+### Completion and snippets
 
 The completion workflow uses:
 
-| Component             | Responsibility                                |
-| --------------------- | --------------------------------------------- |
-| `blink.cmp`           | Completion                                    |
-| `friendly-snippets`   | Snippet definitions                           |
-| `mini.pairs`          | Automatic bracket and quote pairing           |
-| Native `vim.snippet`  | Snippet expansion and placeholder navigation |
+- `blink.cmp`
+- `friendly-snippets`
+- `mini.pairs`
+- Neovim's native `vim.snippet` API
 
-The configuration avoids LuaSnip, nvim-cmp, and Mason.
+The configuration does not use LuaSnip, `nvim-cmp`, or Mason.
 
-</details>
+Snippet expansion and navigation use Neovim's native snippet functionality, while completion and snippet sources are integrated through the configured completion workflow.
 
-<details>
-<summary><strong>Formatting</strong></summary>
+See [Blink Completion Configuration](docs/plugins/completion/blink-cmp-completion.md) and [Completion Testing](docs/plugins/completion/completion-testing.md).
 
-[Conform.nvim](https://github.com/stevearc/conform.nvim) provides the Neovim-side formatting interface.
+### Formatting
 
-Formatting is explicit and manual by default:
+Formatting is managed through Conform.nvim.
 
-- `:Format` formats the current buffer.
-- `<leader>cf` invokes the same workflow.
-- Formatter metadata is declared by language packs.
-- Missing formatter executables produce warnings.
-- LSP formatting is explicitly disabled.
-- Format-on-save is not configured.
+The workflow provides:
 
-</details>
+- Manual formatting through `:Format`.
+- A `<leader>cf` formatting mapping.
+- Formatter metadata declared by language packs.
+- Warnings when configured formatter executables are unavailable.
+- Explicit separation between formatting and LSP diagnostics.
 
-<details>
-<summary><strong>Git, projects, and sessions</strong></summary>
+LSP formatting is disabled in favor of the configured formatter workflow.
 
-| Component        | Responsibility                                        |
-| ---------------- | ----------------------------------------------------- |
-| Gitsigns         | Git change indicators and hunk workflows              |
-| Lazygit          | Optional external terminal application                |
-| `mini.sessions`  | Explicit session save, restore, and delete operations |
-| `project.nvim`   | Project root detection and navigation                 |
+Format-on-save is not enabled.
 
-Project root detection does not automatically change Neovim's working directory under the current configuration.
+Formatter executables must be installed separately and available in Neovim's `PATH`.
 
-Session reads and writes are explicit rather than automatic.
+### Git, projects, and sessions
 
-</details>
+The configuration integrates:
 
-<details>
-<summary><strong>Debugging (DAP)</strong></summary>
+- Gitsigns for Git change indicators and related buffer workflows.
+- LazyGit as an optional terminal-based Git interface.
+- `project.nvim` for project-root detection.
+- `mini.sessions` for session management.
 
-The configuration provides a modular debugging environment using Neovim's native plugin management and the Debug Adapter Protocol.
+Project-root detection does not automatically change Neovim's working directory.
+
+Session reads and writes are explicit operations rather than automatic background state changes.
+
+The implementation and behavioral acceptance of this workflow are tracked separately in the roadmap.
+
+See [Git Integration](docs/architecture/git-integration.md), [Keymaps](docs/architecture/keymaps.md), and [Git Recovery](docs/maintenance/git-recovery.md).
+
+### Debugging
+
+The debugging workflow uses:
+
+- `nvim-dap`
+- `nvim-dap-ui`
+- `nvim-nio`
+- `nvim-dap-virtual-text`
+- `osv`
+- `lldb-dap`
+
+Shared DAP initialization and adapter definitions are separated from language-specific debugger configuration.
 
 The current implementation includes:
-
-| Component               | Responsibility                              |
-| ----------------------- | ------------------------------------------- |
-| `nvim-dap`              | Core DAP client and debugging sessions      |
-| `nvim-dap-ui`           | Debugging interface                         |
-| `nvim-nio`              | Required asynchronous dependency for DAP UI |
-| `nvim-dap-virtual-text` | Inline variable and expression information  |
-| OSV                     | Debugging Lua code running inside Neovim    |
-| `lldb-dap`              | Native C and C++ debugging                  |
-
-Shared DAP initialization and adapter registration are maintained separately from language-specific configurations.
-
-**Current configuration structure:**
 
 ```text
 lua/
@@ -377,243 +432,204 @@ lua/
 │   │   ├── adapters.lua
 │   │   └── setup.lua
 │   └── keymaps.lua
-│
 ├── langs/
 │   ├── lua/
 │   │   └── dap.lua
 │   └── c_cpp/
 │       └── dap.lua
-│
 └── plugins/
     └── dap.lua
 ```
 
-All user-facing debugging keymaps remain centralized in `lua/config/keymaps.lua`, using the `<leader>d` namespace.
+The debugger mappings use the `<leader>d` namespace.
 
-The shared setup is responsible for:
+#### Implemented functionality
 
-- DAP initialization.
-- Adapter registration.
-- Debugging signs and highlights.
-- DAP UI configuration.
-- Virtual-text configuration.
-- Session lifecycle integration.
-- Language-specific DAP configuration loading.
-
-Language modules provide their own debugging configurations without duplicating shared adapter registration.
-
----
-
-### Implemented debugging workflows
-
-The current implementation supports:
+The current implementation includes:
 
 - Lua debugging through OSV.
-- C debugging through LLDB.
-- C++ debugging through LLDB.
+- C and C++ debugging through LLDB.
 - Breakpoint management.
 - Conditional breakpoints.
-- Debug session control.
-- Stepping through code.
-- Debug REPL access.
+- Debug-session control.
+- Stepping controls.
+- DAP REPL access.
 - Expression evaluation.
 - Variable inspection.
-- DAP UI lifecycle management.
+- Debug UI lifecycle management.
 
-The C and C++ launch configurations expect an already compiled executable with compatible debug symbols. Compilation remains a separate workflow.
+C and C++ debugging requires a compiled executable with debug symbols. Compilation is a separate workflow and is not performed automatically by the debugger configuration.
 
-OSV is specifically for Lua code running inside Neovim. It is not a standalone Lua interpreter debugger.
+OSV is intended for debugging Lua code running inside Neovim. It is not a general-purpose debugger for standalone Lua interpreter processes.
+
+#### Current validation
+
+The following core areas have been tested:
+
+1. DAP modules load successfully.
+2. LLDB adapter availability is detected.
+3. DAP UI configuration loads.
+4. Debugger keymaps are registered.
+5. Breakpoint operations work.
+6. Lua OSV integration works.
+7. C debugging works.
+8. C++ debugging works.
+9. Debug UI closes correctly.
+
+These checks validate the current core implementation. They do not mean the entire debugging roadmap stage has been formally accepted.
+
+#### Remaining planned integrations
+
+Stage 14 remains in progress. Planned work includes:
+
+- Rust debugging through LLDB.
+- Python debugging through debugpy.
+- JavaScript and TypeScript debugging through vscode-js-debug.
+- PowerShell debugging through PowerShell Editor Services.
+- Optional Go debugging through Delve.
+- Standalone Lua debugging through an EmmyLua-compatible DAP adapter.
+- Bash debugging.
+- External debugger dependency provisioning.
+- Cross-platform compatibility.
+- Regression testing and formal stage acceptance.
+
+See [DAP Configuration](docs/plugins/debugging/dap-configuration.md).
 
 ---
 
-### DAP validation results
+## Plugin management
 
-All nine reported DAP tests passed:
+The configuration uses Neovim's native `vim.pack` API.
 
-| Test                             | Result |
-| -------------------------------- | ------ |
-| DAP modules load successfully    | PASS   |
-| LLDB adapter is detected         | PASS   |
-| DAP UI opens and closes          | PASS   |
-| DAP keymaps are registered       | PASS   |
-| Breakpoints work                 | PASS   |
-| Lua OSV debugging works          | PASS   |
-| C debugging works                | PASS   |
-| C++ debugging works              | PASS   |
-| DAP UI closes after termination  | PASS   |
+Third-party plugin managers such as `lazy.nvim` are not used.
 
-These results establish successful validation of the tested implementation. They do not establish completion of every planned debugger integration or cross-platform support.
+Plugin installation, module activation, and feature configuration are treated as distinct concerns.
 
-See DAP Configuration for the architecture, plugin selection, debugger dependencies, implementation details, keymaps, and validation strategy.
+Plugin loading and lazy-loading behavior should be introduced deliberately and validated against the project's minimum supported Neovim version.
 
-</details>
+### Plugin admission
+
+A candidate plugin is evaluated based on:
+
+- Whether a native Neovim capability already provides the required behavior.
+- Whether the plugin solves a concrete workflow problem.
+- Its maintenance and compatibility status.
+- Its dependency requirements.
+- Its architectural complexity.
+- Whether its functionality can be replaced or removed cleanly.
+
+Plugins may be deferred to a later roadmap stage or rejected when they do not provide sufficient value.
+
+See:
+
+- [Plugin Admission Policy](docs/plugins/plugin-policy.md)
+- [Plugin Inventory](docs/plugins/plugin-inventory.md)
 
 ---
 
-## Roadmap and Project Status
+## Roadmap and implementation status
 
-The project follows a **31-stage roadmap**.
+The project follows a 31-stage roadmap.
 
-Implementation, validation, and formal stage acceptance are tracked separately. A feature being implemented or loading successfully does not automatically mean its stage is complete.
+A stage can be implemented without being fully validated or formally accepted. The roadmap therefore distinguishes between implementation progress, technical validation, and acceptance.
 
-<details>
-<summary><strong>Roadmap overview</strong></summary>
+See the [Project Roadmap](docs/architecture/roadmap.md) for the detailed scope and acceptance criteria.
 
-| Stage | Scope                                                          | Status                                                         |
-| ----- | -------------------------------------------------------------- | -------------------------------------------------------------- |
-| 01–03 | Foundation and modular configuration                           | Complete                                                       |
-| 04    | Native Workflows                                                | In progress                                                    |
-| 05–09 | Plugin management, discovery, navigation, Tree-sitter, and LSP | Complete                                                       |
-| 10    | Completion and Snippets                                         | Implementation complete; interactive verification outstanding |
-| 11    | Manual Formatting                                                | Complete                                                       |
-| 12    | Git, Root, and Sessions                                         | In progress; closeout outstanding                              |
-| 13    | Language Packs                                                  | Complete                                                       |
-| 14    | Debugging (DAP)                                                 | In progress; core DAP, Lua/OSV, C, and C++ tests passed        |
-| 15    | Development Workflows                                           | Configuration complete; formal acceptance pending             |
-| 16    | Reserved                                                        | Scope undefined                                                |
-| 17–20 | Later roadmap stages                                            | Implemented; behavioral/runtime acceptance outstanding       |
-| 21–22 | Later roadmap stages                                            | Complete                                                       |
-| 23–26 | Later roadmap stages                                            | Implemented; behavioral/visual acceptance outstanding         |
-| 27–28 | Later roadmap stages                                            | Complete                                                       |
-| 29–31 | Later roadmap stages                                            | Planned                                                        |
+### Current stage overview
 
-See Roadmap for complete stage definitions, dependencies, implementation progress, and acceptance criteria.
+| Stage | Area | Status |
+|---|---|---|
+| 01–03 | Foundation and modular configuration | Complete |
+| 04 | Native Workflows | In progress |
+| 05–09 | Plugin management, discovery, navigation, Tree-sitter, and LSP | Complete |
+| 10 | Completion and Snippets | Implementation complete; interactive verification outstanding |
+| 11 | Manual Formatting | Complete |
+| 12 | Git, Root, and Sessions | In progress; closeout outstanding |
+| 13 | Language Packs | Complete |
+| 14 | Debugging | In progress |
+| 15 | Development Workflows | Configuration complete; formal acceptance pending |
+| 16 | Reserved | Scope undefined |
+| 17–20 | Additional workflows | Implemented; behavioral/runtime acceptance outstanding |
+| 21–22 | Additional workflows | Complete |
+| 23–26 | Additional workflows | Implemented; behavioral/visual acceptance outstanding |
+| 27–28 | Additional workflows | Complete |
+| 29–31 | Future work | Planned |
 
-</details>
+The detailed roadmap is authoritative for individual stage scope and acceptance criteria.
 
-<details>
-<summary><strong>Outstanding work</strong></summary>
+### Outstanding work
 
-### Stage 04 — Native Workflows
+#### Stage 04 — Native Workflows
 
 Native commenting remains unresolved.
 
-Mapping registration and smoke-test assertions are not sufficient evidence that commenting works correctly in the configured session.
+Registration and smoke-test assertions are not sufficient to establish correct behavior. The root cause must be identified and the workflow validated interactively before acceptance.
 
-The root cause and interactive behavior must be resolved before the stage can close.
-
-### Stage 10 — Completion and Snippets
-
-Implementation is complete.
+#### Stage 10 — Completion and Snippets
 
 Interactive verification remains outstanding for:
 
 - Snippet discovery and expansion.
 - Placeholder navigation.
-- The complete automatic-pairing workflow.
-- Related mapping regressions.
+- Automatic pairing.
+- Completion and mapping regressions.
 
-### Stage 12 — Git, Root, and Sessions
+#### Stage 12 — Git, Root, and Sessions
 
-Gitsigns, `project.nvim`, and `mini.sessions` are implemented.
+The Gitsigns, `project.nvim`, and `mini.sessions` configuration is implemented.
 
-Interactive Git workflows, project navigation, and session save/restore have passed validation. Stage 12 smoke tests also pass on Neovim 0.12.6.
+The current validation includes:
 
-Outstanding closeout requirements include:
+- Interactive Git workflows.
+- Project navigation.
+- Session save and restore.
+- Passing smoke tests on Neovim 0.12.6.
 
-- Documentation updates.
-- Dependency references.
-- Keymap references.
-- Remaining stage acceptance requirements.
-- Investigation of a headless `project.nvim` history-write warning observed during exit.
+Remaining closeout work includes documentation, dependency and keymap references, and the outstanding acceptance checks.
 
-### Stage 14 — Debugging (DAP)
+A `project.nvim` headless history-write warning also remains to be investigated.
 
-The core DAP implementation is configured and validated.
+#### Stage 14 — Debugging
 
-The following tests pass:
+The core DAP implementation, Lua OSV integration, and C/C++ debugging have passed the current tests.
 
-- DAP modules load successfully.
-- LLDB adapter is detected.
-- DAP UI opens and closes.
-- DAP keymaps are registered.
-- Breakpoints work.
-- Lua OSV debugging works.
-- C debugging works.
-- C++ debugging works.
-- DAP UI closes after termination.
+The additional language integrations, external debugger provisioning, cross-platform checks, and formal acceptance remain outstanding.
 
-All nine reported tests passed.
+#### Stage 15 — Development Workflows
 
-Remaining work concerns the broader Stage 14 scope:
+CodeCompanion configuration work is complete.
 
-- Implement and validate Rust debugging through LLDB.
-- Implement and validate Python debugging through debugpy.
-- Implement JavaScript and TypeScript debugging through vscode-js-debug.
-- Implement PowerShell debugging through PowerShell Editor Services.
-- Implement optional Go debugging through Delve.
-- Implement standalone Lua debugging through EmmyLua DAP.
-- Implement Bash debugging through Bash Debug.
-- Document and validate external debugger dependencies.
-- Verify Windows, Linux, and macOS compatibility.
-- Complete remaining regression and stage acceptance checks.
+Formal acceptance remains pending, including provider configuration and validation of the relevant workflows.
 
-The existing DAP implementation should be preserved. Further work should extend the validated architecture rather than replace it.
+### Stage acceptance policy
 
-Stage 14 remains in progress until its full completion criteria are satisfied.
+Later stages may be implemented and validated independently of earlier unfinished stages.
 
-### Stage 15 — Development Workflows
+However, an earlier stage must not be marked complete until all of its defined requirements and acceptance criteria have been met.
 
-The CodeCompanion configuration work is complete.
-
-Formal acceptance remains pending, including validation of the configured provider and relevant development workflows.
-
-</details>
-
-<details>
-<summary><strong>Stage acceptance policy</strong></summary>
-
-Later stages can be implemented and validated independently. Their progress does not satisfy unfinished requirements in earlier stages.
-
-A stage should only be marked complete when its defined requirements and acceptance criteria have been satisfied.
-
-</details>
+A successful module load, registration check, or smoke test is not a substitute for validating the actual user-facing behavior.
 
 ---
 
 ## Validation
 
-Run validation commands from the repository root.
+Validation should cover syntax, configuration loading, smoke tests, external dependencies, and interactive behavior.
 
-The examples below use PowerShell, matching the documented Windows setup.
+Run commands from the project root unless otherwise specified.
 
-<details>
-<summary><strong>Check Lua syntax</strong></summary>
+### Lua syntax
 
 ```powershell
 nvim --headless -u NONE -l scripts/check-syntax.lua
 ```
 
-The checker compiles discovered Lua files without executing their contents.
-
-It exits with status `0` when all checked files compile successfully and a nonzero status when syntax errors are found.
-
-</details>
-
-
-<details>
-<summary><strong>Run the smoke test</strong></summary>
+### Configuration smoke tests
 
 ```powershell
 nvim --headless -u init.lua -c "luafile scripts/smoke-tests/smoke.lua"
 ```
 
-The smoke test checks:
-
-- Neovim version.
-- Representative options.
-- Leader keys.
-- Module loading.
-- Keymaps.
-- Autocommand registration.
-- Configuration and workflow assertions implemented in the test suite.
-
-A passing smoke test does not establish that every workflow behaves correctly during interactive use. Test interactive behavior separately before accepting a stage.
-
-</details>
-
-<details>
-<summary><strong>Verify the colorscheme</strong></summary>
+### Colorscheme and plugin loading
 
 ```powershell
 nvim --headless -u init.lua `
@@ -622,15 +638,16 @@ nvim --headless -u init.lua `
     -c "qa!"
 ```
 
-Expected values:
+Expected output:
 
-- Active colorscheme: `catppuccin-mocha`
-- Loaded Catppuccin module: `true`
+```text
+colorscheme: catppuccin-mocha
+catppuccin module: true
+```
 
-</details>
+### Tree-sitter prerequisites
 
-<details>
-<summary><strong>Verify Tree-sitter prerequisites</strong></summary>
+Verify the compiler and related tools:
 
 ```powershell
 gcc --version
@@ -640,20 +657,17 @@ tar --version
 $env:CC
 ```
 
-Then open a supported file in Neovim and inspect a syntax token with:
+Open a supported file and use:
 
 ```vim
 :Inspect
 ```
 
-External dependency checks alone do not prove that a parser is installed or highlighting works.
+This helps verify that the expected parser and highlighting queries are available.
 
-</details>
+### Data-language-pack executables
 
-<details>
-<summary><strong>Verify data-pack executables</strong></summary>
-
-After running the relevant dependency installers, execute the following commands inside Neovim:
+Check the availability of the configured data-language tools:
 
 ```vim
 :lua print(vim.fn.executable("yaml-language-server"))
@@ -664,154 +678,200 @@ After running the relevant dependency installers, execute the following commands
 :lua print(vim.fn.executable("jq"))
 ```
 
-Each command should return `1` when the executable is available through Neovim's `PATH`.
-
-A return value of `0` means Neovim cannot find it.
-
-This verifies executable discovery only. Language-server attachment and feature behavior must be tested separately.
-
-</details>
-
-<details>
-<summary><strong>Verify DAP dependencies</strong></summary>
-
-The current native C/C++ debugging workflow requires `lldb-dap` to be available through Neovim's executable search path.
-
-Check from PowerShell:
-
-```powershell
-Get-Command lldb-dap
-lldb-dap --version
-```
-Check from Bash
-
-```bash
-if command -v lldb-dap >/dev/null 2>&1; then
-    echo "[OK] lldb-dap found: $(command -v lldb-dap)"
-    lldb-dap --version
-else
-    echo "[ERROR] lldb-dap is not installed or not in PATH."
-fi
-```
-
-Inside Neovim, verify executable discovery:
-
-```vim
-:lua print(vim.fn.executable("lldb-dap"))
-```
-
-Expected result:
+Expected result for an installed executable:
 
 ```text
 1
 ```
 
-A successful executable check confirms discovery only. It does not establish that a debugging session can launch successfully.
+A result of `0` means the executable is not available through Neovim's `PATH`.
 
-For Lua/OSV debugging, verify that the OSV plugin is installed and that its adapter configuration loads correctly.
+Executable discovery alone does not prove that a language server attaches correctly or that a formatter or other feature works. Verify the actual workflow.
 
-For C and C++, compile the target program with debug symbols and without optimization before starting a debugging session.
+### DAP dependencies
 
-</details>
+On Windows, check LLDB availability:
 
-<details>
-<summary><strong>Check formatting</strong></summary>
+```powershell
+Get-Command lldb-dap
+lldb-dap --version
+```
 
-Install [StyLua](https://github.com/JohnnyMorganz/StyLua) separately.
+From Bash:
 
-Check formatting:
+```bash
+command -v lldb-dap
+lldb-dap --version
+```
+
+From Neovim:
+
+```vim
+:lua print(vim.fn.executable("lldb-dap"))
+```
+
+A result of `1` indicates that Neovim can find the executable.
+
+For C and C++ debugging, compile the target with debug symbols and without optimization before testing the debugger workflow.
+
+### Formatting
+
+Check StyLua availability:
+
+```powershell
+stylua --version
+```
+
+Check formatting without modifying files:
 
 ```powershell
 stylua --check .
 ```
 
-Apply formatting:
+Apply formatting when necessary:
 
 ```powershell
 stylua .
 ```
 
-Inside Neovim, use `:Format` or `<leader>cf` to manually format the current buffer when its language pack declares an available formatter.
+Inside Neovim, test the configured formatter using:
 
-</details>
+```vim
+:Format
+```
 
-<details>
-<summary><strong>Check the Git diff</strong></summary>
+or the `<leader>cf` mapping.
 
-Before committing, review the working tree and staged changes:
+### Git checks
+
+Inspect the working tree:
 
 ```powershell
 git status --short
+```
+
+Check unstaged changes:
+
+```powershell
 git diff --check
+```
+
+Check staged changes:
+
+```powershell
 git diff --cached --check
+```
+
+Review the staged change summary:
+
+```powershell
 git diff --cached --stat
 ```
 
-`git diff --check` checks unstaged tracked changes.
+Remember:
 
-`git diff --cached --check` checks staged changes.
+- `git diff` checks unstaged changes.
+- `git diff --cached` checks staged changes.
+- Untracked files are not included in either diff until staged.
 
-Neither includes untracked files until they are staged. Review new files and the complete staged diff before committing.
+### Validation expectations
 
-</details>
+Before marking a stage complete:
 
-<details>
-<summary><strong>Validation expectations</strong></summary>
-
-Run syntax, smoke, formatting, and diff checks after changes.
-
-Test new interactive workflows in a real Neovim session before marking their corresponding roadmap stages complete.
-
-</details>
-
----
-
-## Plugin Policy
-
-A plugin is not accepted merely because it is popular or appears in another Neovim distribution.
-
-Candidates are evaluated against the following criteria:
-
-- Architectural fit.
-- Configuration complexity and replaceability.
-- Dependencies and external executables.
-- Maintenance and compatibility.
-- Necessity and availability of native alternatives.
-
-Accepted plugins may be deferred to their assigned roadmap stages.
-
-Plugins may also be retired or replaced when evidence justifies the change.
-
-The project uses Neovim's native `vim.pack` for plugin management.
-
-Plugin installation, module activation, and feature configuration are explicit decisions.
-
-Lazy-loading is deferred to its assigned roadmap stage and must be validated against the minimum supported Neovim version before adoption.
+1. Run the relevant syntax checks.
+2. Run configuration and module smoke tests.
+3. Verify required external executables.
+4. Test the actual interactive workflow.
+5. Check for regressions in related mappings and features.
+6. Update the relevant documentation.
+7. Confirm that the stage's acceptance criteria have been met.
 
 ---
 
 ## Documentation
 
-| Document | Purpose |
-| --- | --- |
-| [Architecture](docs/architecture/architecture.md) | Configuration architecture and design boundaries |
-| Dependencies | External dependency policy and setup |
-| Keymaps | Keymap reference |
-| Plugin Admission Policy | Plugin evaluation and acceptance |
-| Plugin Inventory | Plugin inventory |
-| [Roadmap](docs/architecture/roadmap.md) | Stage definitions, progress, and acceptance criteria |
-| Native Workflow Testing | Interactive workflow testing and diagnostics |
-| [Windows Installation](docs/architecture/win-install.md) | Windows installation and dependency provisioning |
-| DAP Configuration | Debug Adapter Protocol architecture, debugger integrations, dependencies, keymaps, and validation |
+Project documentation is organized by responsibility.
 
-Linux dependency installation documentation is coming soon.
+### Architecture
 
-Additional language-specific documentation is available in the Language Support section.
+| Document | Description |
+|---|---|
+| [Architecture](docs/architecture/architecture.md) | Overall configuration architecture and module boundaries |
+| [Adding a Language](docs/architecture/adding-a-language.md) | Process for introducing a language integration |
+| [External Tools](docs/architecture/external-tools.md) | External executables and dependency responsibilities |
+| [Git Integration](docs/architecture/git-integration.md) | Git-related configuration and workflows |
+| [Keymaps](docs/architecture/keymaps.md) | Shared and language-specific keybindings |
+| [Language Support](docs/architecture/language-support.md) | Language-pack architecture and supported integrations |
+| [LSP](docs/architecture/lsp.md) | Native LSP architecture and workflow |
+| [Restart](docs/architecture/restart.md) | Configuration restart and reload behavior |
+| [Roadmap](docs/architecture/roadmap.md) | Project stages, implementation progress, and acceptance criteria |
 
+### Decisions
 
-[Contribution Principles](Contributing.md)
+| Document | Description |
+|---|---|
+| [Language Packs](docs/decisions/language-packs.md) | Language-pack design decisions |
+| [LSP Configuration](docs/decisions/lsp-configuration.md) | LSP configuration decisions and rationale |
 
-This project is licensed under the MIT [LICENSE](LICENSE)
+### Languages
 
-*Copyright (c) 2023 HETFS LIMITED*
+Language-specific documentation is maintained under [`docs/languages/`](docs/languages/).
+
+It includes documentation for C, C++, Docker, Go, JavaScript, Lua, Markdown, PowerShell, Python, Rust, Shell, web technologies, and data-language integrations.
+
+### Platforms
+
+| Document | Description |
+|---|---|
+| [Linux Installation](docs/platforms/linux/installation.md) | Linux configuration installation |
+| [Windows Installation](docs/platforms/windows/installation.md) | Windows installation and dependency provisioning |
+| [Windows Configuration](docs/platforms/windows/configuration.md) | Windows-specific configuration instructions |
+| [Rust Installation on Windows](docs/platforms/windows/rust-installation.md) | Rust toolchain installation on Windows |
+
+### Plugins
+
+| Document | Description |
+|---|---|
+| [AI Integration](docs/plugins/ai-integration.md) | AI-related plugin integration |
+| [Plugin Inventory](docs/plugins/plugin-inventory.md) | Current plugin inventory |
+| [Plugin Policy](docs/plugins/plugin-policy.md) | Plugin evaluation and admission policy |
+| [Blink Completion](docs/plugins/completion/blink-cmp-completion.md) | Completion configuration |
+| [Completion Testing](docs/plugins/completion/completion-testing.md) | Completion and snippet validation |
+| [DAP Configuration](docs/plugins/debugging/dap-configuration.md) | Debug Adapter Protocol configuration |
+| [Tree-sitter Configuration](docs/plugins/syntax/treesitter-configuration.md) | Tree-sitter parser and syntax configuration |
+| [Neotest Configuration](docs/plugins/testing/neotest-configuration.md) | Neotest integration |
+
+### Maintenance
+
+| Document | Description |
+|---|---|
+| [Git Recovery](docs/maintenance/git-recovery.md) | Git recovery and repository maintenance procedures |
+
+---
+
+## Contributing
+
+Contributions should respect the project's architecture, roadmap, plugin admission policy, and testing requirements.
+
+When contributing:
+
+- Keep changes focused.
+- Document relevant architectural decisions.
+- Follow existing module boundaries.
+- Evaluate native alternatives before introducing plugins.
+- Keep language-specific behavior inside the appropriate language modules.
+- Keep feature modules separate from language-pack registration.
+- Keep external dependency provisioning separate from plugin configuration.
+- Run appropriate automated checks.
+- Verify interactive behavior before marking a stage complete.
+- Preserve the distinction between implementation, configuration loading, and behavioral acceptance.
+
+See [Contributing](Contributing.md) for contribution guidance.
+
+---
+
+## License
+
+See [LICENSE](LICENSE).
+
 

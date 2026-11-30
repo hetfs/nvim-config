@@ -4,13 +4,13 @@
 
 This document is the user-facing reference for the keymaps and interactive workflows provided by `nvim-config`.
 
-The implementation is centralized in `lua/config/keymaps.lua`. Custom mappings should include a meaningful `desc` field so their purpose can be inspected through Neovim's mapping-discovery features.
+Custom mappings are centralized in `lua/config/keymaps.lua`. Mapping registration may depend on buffer type, filetype, or plugin attachment. Custom mappings should include a meaningful `desc` field so their purpose can be inspected through Neovim's mapping-discovery features.
 
-The project follows a **native-first, selective-plugin approach**. Neovim's built-in capabilities take priority; plugins are used only when they provide a justified benefit beyond the native workflow.
+The project follows a **native-first, selective-plugin approach**. Neovim's built-in capabilities take priority; plugins are introduced only when they provide a justified benefit beyond the native workflow.
 
 > **Minimum installation. Compose the rest.**
 
-This document describes the intended user-facing behavior. The implementation in `lua/config/keymaps.lua` remains authoritative if a mapping or description changes.
+This document describes the intended user-facing behavior. The implementation in `lua/config/keymaps.lua` and its associated registration modules remains authoritative if a mapping or description changes.
 
 ## Leader Keys
 
@@ -21,7 +21,17 @@ The leader keys provide the prefix for custom workflows.
 | Leader | `<Space>` |
 | Local leader | `\` |
 
-Use `:map`, `:nmap`, `:xmap`, `:imap`, or `:verbose map` to inspect registered mappings. Descriptions can also be inspected through Neovim's mapping-discovery interfaces.
+Inspect registered mappings with:
+
+```vim
+:map
+:nmap
+:xmap
+:imap
+:verbose map
+```
+
+Use `:verbose map` to identify where a mapping was last defined. Mapping descriptions can also be inspected through Neovim's mapping-discovery interfaces.
 
 ## Mapping Scope
 
@@ -31,11 +41,11 @@ Mappings are registered according to the workflow they serve.
 |---|---|
 | Global | General editing, window, buffer, tab, terminal, and navigation operations. |
 | Buffer-local | Actions that apply only to a particular buffer, filetype, or attached integration. |
-| Plugin-specific | Actions supplied by an installed plugin and registered through the central keymap module. |
+| Plugin-dependent | Actions available only when the corresponding plugin or integration is loaded and applicable. |
 
 Language-specific mappings intentionally reuse some key sequences. Their buffer-local scope ensures that the active filetype determines the action.
 
-Plugin-dependent mappings are available only when the corresponding plugin or integration is loaded and applicable.
+Plugin-dependent mappings are not necessarily available in every buffer. Their availability depends on the corresponding integration and its attachment conditions.
 
 ## General Editing and Navigation
 
@@ -49,13 +59,13 @@ Neovim's native window-management capabilities provide the foundation for window
 | `<C-j>` | Navigate down | Move to the window below. |
 | `<C-k>` | Navigate up | Move to the window above. |
 | `<C-l>` | Navigate right | Move to the window on the right. |
-| `<C-Up>` | Increase window height | Resize the current window vertically. |
-| `<C-Down>` | Decrease window height | Resize the current window vertically. |
-| `<C-Left>` | Decrease window width | Resize the current window horizontally. |
-| `<C-Right>` | Increase window width | Resize the current window horizontally. |
+| `<C-Up>` | Increase window height | Increase the current window's height. |
+| `<C-Down>` | Decrease window height | Decrease the current window's height. |
+| `<C-Left>` | Decrease window width | Decrease the current window's width. |
+| `<C-Right>` | Increase window width | Increase the current window's width. |
 | `<leader>sv` | Split vertically | Create a vertical split. |
 | `<leader>sh` | Split horizontally | Create a horizontal split. |
-| `<leader>se` | Equalize splits | Equalize the dimensions of windows. |
+| `<leader>se` | Equalize splits | Equalize window dimensions. |
 | `<leader>sx` | Close split | Close the current window. |
 
 ### Saving and buffers
@@ -84,7 +94,7 @@ Neovim's native window-management capabilities provide the foundation for window
 | Mapping | Description | Action |
 |---|---|---|
 | `<Esc>` | Search: Clear highlights | Clear search highlighting. |
-| `<leader>nh` | Search: Clear highlights | Clear search highlighting explicitly. |
+| `<leader>nh` | Search: Clear highlights | Explicitly clear search highlighting. |
 | `j` | Move down | Move by display line when line wrapping is enabled. |
 | `k` | Move up | Move by display line when line wrapping is enabled. |
 | `<C-d>` | Scroll down | Scroll down and center the cursor. |
@@ -92,7 +102,7 @@ Neovim's native window-management capabilities provide the foundation for window
 | `n` | Search: Next | Move to the next search result and center the view. |
 | `N` | Search: Previous | Move to the previous search result and center the view. |
 
-The wrapped-line mappings preserve expected navigation behavior when a line occupies multiple display rows.
+The wrapped-line mappings preserve intuitive navigation when a logical line occupies multiple display rows.
 
 ### Editing operations
 
@@ -109,7 +119,7 @@ The wrapped-line mappings preserve expected navigation behavior when a line occu
 | `>` in visual mode | Dedent | Dedent the selected lines. |
 | `<leader>e` | End of line | Move to the end of the line. |
 
-The `jk` escape mapping and Yanky operations depend on their configured plugin integrations. Native editing behavior remains available where those integrations are not loaded.
+The `jk` escape mapping and Yanky operations depend on their configured integrations. Native editing behavior remains available where those integrations are not loaded.
 
 ## Terminal Workflows
 
@@ -131,7 +141,7 @@ The terminal-close mapping checks the current buffer type before closing the win
 
 This guard prevents the mapping from accidentally closing an ordinary editing window.
 
-## Formatting and Code Actions
+## Formatting and LSP
 
 ### Shared formatting
 
@@ -159,7 +169,7 @@ Shared LSP mappings are registered when an LSP client attaches to a buffer.
 | `<leader>cq` | LSP: Diagnostics quickfix | Populate the quickfix list with diagnostics. |
 | `<leader>rn` | LSP: Rename | Rename the symbol under the cursor. |
 
-These mappings are buffer-local where they depend on an attached language server. They are not substitutes for language-specific build, test, or execution commands.
+These mappings are buffer-local where they depend on an attached language server. They do not replace language-specific build, test, or execution commands.
 
 ## Git Workflows
 
@@ -186,17 +196,17 @@ These operations are separate from Gitsigns hunk actions:
 - Diffview provides repository and file-diff views.
 - GitConflict provides actions for navigating and resolving conflict regions.
 
-The mappings are plugin-dependent and should be used only when the corresponding integration is available.
+These mappings require the corresponding integrations to be available.
 
 ### GitHub workflows
 
 Octo provides GitHub-related workflows through the central keymap module, including:
 
-- Issues
-- Pull requests
-- Discussions
-- Notifications
-- GitHub search
+- Issues.
+- Pull requests.
+- Discussions.
+- Notifications.
+- GitHub search.
 
 These workflows require the Octo integration and its external GitHub authentication requirements. They are not native Git commands.
 
@@ -208,7 +218,7 @@ Project detection and navigation are explicit. Automatic directory changes are d
 
 Use the configured `:Project` command for project selection.
 
-Project-root detection is not a single global policy shared by every integration. Language workflows may use their own root markers when that behavior is necessary. For example, CMake operations detect a CMake project root, while Python workflows use Python project markers.
+Project-root detection is not a single global policy shared by every integration. Language workflows may use their own root markers when necessary. For example, CMake operations detect a CMake project root, while Python workflows use Python project markers.
 
 ## Session Management
 
@@ -228,7 +238,7 @@ Review the selected operation and session before confirming it. The configuratio
 
 ## Search and Picker Workflows
 
-Snacks Picker and fzf-lua are independent integrations. Their configuration and workflows should remain separate.
+Snacks Picker and fzf-lua are independent integrations. Their configuration and workflows remain separate.
 
 ### Snacks Picker
 
@@ -252,7 +262,7 @@ Do not repurpose `<leader>pr` as a project-navigation mapping. Project navigatio
 
 Language mappings are registered through the central keymap module and are buffer-local to their respective filetypes.
 
-Shared mappings such as formatting and LSP actions remain independent of these language workflows.
+Shared mappings, such as formatting and LSP actions, remain independent of these language workflows.
 
 ### C and C++
 
@@ -417,7 +427,7 @@ Install it separately with LuaRocks:
 luarocks install busted
 ```
 
-Verify availability with:
+Verify availability:
 
 ```powershell
 busted --version
@@ -529,8 +539,6 @@ Its mappings are registered centrally and are available when the Harpoon integra
 
 Bufferline provides buffer-oriented navigation and management.
 
-The configured workflows include:
-
 | Mapping | Description | Action |
 |---|---|---|
 | `<leader>bn` | Bufferline: Next | Move to the next buffer. |
@@ -609,7 +617,7 @@ DAP operations require the debugger integration, a suitable adapter, and a valid
 
 ## Language Mapping Isolation
 
-Some mappings intentionally share key sequences across languages.
+Some mappings intentionally share key sequences.
 
 | Mapping | C/C++ | Rust | Python | Lua |
 |---|---|---|---|---|
@@ -621,7 +629,7 @@ Some mappings intentionally share key sequences across languages.
 
 This overlap is intentional. The mappings are buffer-local and registered for their respective filetypes, so the active language determines the action.
 
-Go, Markdown, and JavaScript/TypeScript also have buffer-local workflows. They remain isolated from the mappings registered for other filetypes.
+Go, Markdown, and JavaScript/TypeScript also have buffer-local workflows. They remain isolated from mappings registered for other filetypes.
 
 Do not make language-specific workflows global or register unrelated language actions on the same buffer.
 
@@ -644,16 +652,16 @@ Language workflows may depend on external tools such as:
 - Python and the selected project interpreter.
 - pytest, Ty, and Ruff.
 - LuaRocks and Busted.
-- Go and any configured lint tools.
+- Go and configured lint tools.
 - JavaScript or TypeScript runtimes and package managers.
 - Markdown rendering and linting tools.
 - Debug adapters used by DAP.
 
-These tools are managed separately from Neovim plugin installation. Refer to `docs/dependencies.md` for the project's dependency policy.
+These tools are managed separately from Neovim plugin installation. Refer to `docs/architecture/external-tools.md` for the external dependency policy and provisioning details.
 
 ## Mapping Conventions
 
-- Keep user-facing mappings centralized in `lua/config/keymaps.lua`.
+- Keep user-facing custom mappings centralized in `lua/config/keymaps.lua`.
 - Give custom mappings a meaningful `desc` field.
 - Use buffer-local mappings for workflows specific to a buffer, filetype, or plugin attachment.
 - Keep language-specific mappings isolated by filetype.
@@ -671,9 +679,7 @@ These tools are managed separately from Neovim plugin installation. Refer to `do
 
 This document is the mapping reference; it does not replace interactive testing.
 
-Use `docs/Keymap-test.md` for interactive keymap and workflow testing procedures. That document records validation steps and observed behavior, while this document describes the intended user-facing mappings.
-
-Check the implementation in `lua/config/keymaps.lua` and relevant registration logic in `lua/config/autocmds.lua` whenever mappings or filetype registrations change.
+Check the implementation in `lua/config/keymaps.lua` and the relevant registration logic in `lua/config/autocmds.lua` whenever mappings or filetype registrations change.
 
 At minimum, verify:
 
@@ -699,4 +705,4 @@ At minimum, verify:
 - Plugin-specific mappings are available only when their integrations are loaded.
 - Optional external tools produce clear warnings when unavailable.
 
-Automated tests can validate mapping registration, buffer scope, and selected workflow behavior. Interactive tests remain necessary to verify the complete user experience.
+Automated tests can validate mapping registration, buffer scope, and selected workflow behavior. Interactive testing remains necessary to verify the complete user experience.

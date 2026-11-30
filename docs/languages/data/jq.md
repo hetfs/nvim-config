@@ -4,7 +4,7 @@
 
 The Stage 13 data-language pack provides native jq execution inside Neovim.
 
-The implementation uses Neovim's built-in `vim.system()` API to execute the external `jq` command asynchronously. It passes input through standard input and captures the output without requiring temporary files or an additional plugin.
+The implementation uses Neovim's built-in `vim.system()` API to execute the external `jq` command asynchronously. Input is passed through standard input, and output is captured without requiring temporary files or an additional execution plugin.
 
 The implementation lives in `lua/langs/data.lua`, alongside JSON, YAML, and TOML support.
 
@@ -12,11 +12,12 @@ The implementation lives in `lua/langs/data.lua`, alongside JSON, YAML, and TOML
 
 - Use Neovim's native APIs for command execution.
 - Keep jq execution inside the existing data-language pack.
-- Avoid additional plugins and unnecessary modules.
+- Avoid additional plugins and unnecessary configuration modules.
 - Preserve the source buffer.
 - Display successful results in a reusable scratch buffer.
 - Keep jq execution separate from Conform formatting.
-- Enable optional language servers only when their executables are available.
+- Enable optional language-server support only when its executable is available.
+- Keep external tool installation separate from Neovim startup.
 
 ## Dependencies
 
@@ -24,7 +25,7 @@ The implementation lives in `lua/langs/data.lua`, alongside JSON, YAML, and TOML
 
 | Dependency | Purpose |
 |---|---|
-| Neovim >= 0.12.0 | Native `vim.system()` support |
+| Neovim 0.12.0 or later | Native `vim.system()` support |
 | jq | JSON processing and filter execution |
 
 The jq executable must be available through `PATH`.
@@ -33,11 +34,11 @@ The jq executable must be available through `PATH`.
 
 | Dependency | Purpose |
 |---|---|
-| jq-lsp | Language-server support for jq filter files |
+| `jq-lsp` | Language-server support for jq filter files |
 
 The jq language server is optional. Neovim enables it only when the `jq-lsp` executable is available.
 
-The server definition is provided by `nvim-lspconfig`.
+Its server definition is provided by `nvim-lspconfig`, while Neovim's native LSP API manages configuration and activation.
 
 ### Windows installation
 
@@ -75,8 +76,20 @@ The data-language pack owns:
 - Optional jq language-server activation.
 - Native jq command execution.
 - The `:Jq` user command.
+- The interactive jq filter prompt.
 
 There is no separate `lua/config/jq.lua` module.
+
+### Integration boundaries
+
+| Responsibility | Component |
+|---|---|
+| jq filetype metadata | Data-language pack |
+| Language-server configuration and activation | Native `vim.lsp` API |
+| Language-server definition | `nvim-lspconfig` |
+| jq syntax highlighting | nvim-treesitter |
+| jq execution | Native `vim.system()` API |
+| External tool provisioning | Windows installation scripts |
 
 ### Execution flow
 
@@ -93,7 +106,7 @@ User invokes :Jq or <leader>jq
        Build jq argument list
              |
              v
-       vim.system() executes jq
+       Execute through vim.system()
              |
              v
        Process completion callback
@@ -193,13 +206,13 @@ end, {
 
 Successful jq execution displays its output in a reusable scratch buffer.
 
-The result buffer uses:
+The result buffer:
 
-- `buftype=nofile`
-- `bufhidden=hide`
-- `swapfile=false`
-- Read-only content after each update.
-- A buffer-local `q` mapping to close the result window.
+- Uses `buftype=nofile`.
+- Uses `bufhidden=hide`.
+- Disables swap files with `swapfile=false`.
+- Becomes read-only after each update.
+- Uses a buffer-local `q` mapping to close the result window.
 
 The result buffer is reused across executions rather than creating a new buffer every time.
 
@@ -219,7 +232,7 @@ When jq returns a non-zero exit code, its standard error output is displayed thr
 
 Invalid filters do not replace the previous successful result.
 
-The implementation uses asynchronous execution, so Neovim remains responsive while jq processes input.
+Execution is asynchronous, so Neovim remains responsive while jq processes the input.
 
 ## Formatting and language-server boundaries
 
@@ -247,7 +260,7 @@ No jq filter formatter is currently configured.
 
 The jq language server is optional.
 
-The data pack attempts to enable `jqls` only when `jq-lsp` is available.
+The data pack attempts to enable `jqls` only when `jq-lsp` is available through `PATH`.
 
 No LSP formatting is configured for jq.
 
@@ -313,7 +326,7 @@ These exclusions keep jq execution small, native, and independent of the formatt
 
 ## References
 
-- jq official website: https://jqlang.org/
-- jq downloads: https://jqlang.org/download/
-- jq manual: https://jqlang.org/manual/
-- Neovim API documentation: https://neovim.io/doc/user/lua.html
+- [jq official website](https://jqlang.org/)
+- [jq downloads](https://jqlang.org/download/)
+- [jq manual](https://jqlang.org/manual/)
+- [Neovim Lua API documentation](https://neovim.io/doc/user/lua.html)

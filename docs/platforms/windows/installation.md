@@ -2,81 +2,81 @@
 
 `nvim-config` requires **Neovim 0.12.0 or later** and is under active development.
 
-Windows installation uses PowerShell 7 and Neovim's standard Windows configuration and runtime-data directories.
+Windows configuration installation uses Neovim's standard Windows configuration and runtime-data directories. Dependency provisioning uses PowerShell 7 or later.
 
-The process has two independent responsibilities:
+The installation process has two independent responsibilities:
 
-1. **Dependency provisioning:** Install and verify the external tools required by the configuration.
-2. **Configuration installation:** Back up the existing Neovim directories, clone `nvim-config`, and activate the configuration manually.
+1. **Configuration installation:** Back up existing Neovim directories, clone `nvim-config`, and activate the configuration manually.
+2. **Dependency provisioning:** Install and verify the external tools required by the configuration.
 
 The dependency provisioning system prepares the external environment. It does not clone, install, or activate the Neovim configuration.
 
 ## 1. Requirements
 
-### Operating system and runtime
+### 1.1 Operating system and runtime
 
 - Windows 10 or later.
 - PowerShell 7 or later.
 - Neovim 0.12.0 or later.
 - Internet connectivity for downloading and installing dependencies.
+- Git for cloning the project repository.
 
-Git does not need to be installed beforehand. The Windows dependency bootstrap provisions Git as part of its core setup.
+The dependency bootstrap provisions Git as part of its core setup. Git is therefore not required before running the dependency bootstrap, but it must be available before cloning the configuration manually.
 
-### Package management
+### 1.2 Package management
 
-The modular dependency bootstrap requires WinGet (`winget.exe`) for its supported Windows package installations.
+The modular dependency bootstrap uses WinGet (`winget.exe`) for supported Windows package installations.
 
-Individual standalone scripts may have additional prerequisites or use different installation mechanisms.
+Other dependencies may use npm, Python, Go, direct downloads, or their own installation mechanisms.
 
-Some installations may require elevated privileges or user confirmation, depending on the package installer and the machine's configuration.
+Some installations may require elevated privileges or user confirmation, depending on the package installer and machine configuration.
 
 ## 2. Install Windows Dependencies
 
-The main dependency bootstrap provisions the standard external tools required by `nvim-config`.
-
-### 2.1 Download and run the bootstrap
-
-Open PowerShell 7 and download the top-level bootstrap from GitHub:
-
-```powershell
-$BootstrapUrl = 'https://raw.githubusercontent.com/hetfs/nvim-config/main/bootstrap.ps1'
-$BootstrapPath = Join-Path $env:TEMP 'nvim-config-bootstrap.ps1'
-
-Invoke-WebRequest -Uri $BootstrapUrl -OutFile $BootstrapPath
-Unblock-File -LiteralPath $BootstrapPath
-
-& $BootstrapPath
-```
-
-The top-level `bootstrap.ps1` downloads the Windows dependency scripts into:
+The modular Windows dependency bootstrap is maintained in:
 
 ```text
-%TEMP%\nvim-config-windows\
+scripts/windows/
 ```
 
-It then executes the dependency orchestrator:
+Its entry point is:
 
 ```text
 scripts/windows/bootstrap.ps1
 ```
 
-The downloaded scripts remain available in the temporary directory. You can inspect them or run the bootstrap again without downloading each script separately.
+The bootstrap initializes shared infrastructure, loads the numbered dependency modules, and invokes their initialization functions in the declared order.
+
+### 2.1 Run the dependency bootstrap
+
+Open PowerShell 7, navigate to the project directory, and run:
+
+```powershell
+Set-Location "$env:LOCALAPPDATA\nvim"
+
+pwsh -NoProfile -ExecutionPolicy Bypass -File ".\scripts\windows\bootstrap.ps1"
+```
+
+The bootstrap resolves its module paths relative to its own script directory.
+
+It does not install or activate the Neovim configuration. It only provisions and verifies external dependencies.
 
 ### 2.2 What the bootstrap installs
 
-The orchestrator initializes shared dependency infrastructure and provisions the tools defined by its numbered modules.
+The numbered modules provision the standard external tools required by the configuration.
 
 These include:
 
 - Neovim and its language providers.
 - Node.js and Python runtime support.
-- Navigation and search utilities.
-- Native compilers and Tree-sitter.
+- Filesystem navigation and search utilities.
+- Native compilers and Tree-sitter tooling.
 - Lua, Bash, and PowerShell development tools.
-- Markdown, MDX, JSON, TOML, YAML, and SQL tooling.
+- Markdown and MDX tooling.
+- JSON, TOML, YAML, and SQL tooling.
 - Additional utilities such as Tectonic, Ghostscript, ImageMagick, Mermaid CLI, and GitHub CLI.
 
-The complete module inventory and responsibilities are described in Section 5.
+The module inventory and responsibilities are described in Section 5.
 
 ## 3. Install Additional Standalone Tools
 
@@ -84,10 +84,10 @@ Some development environments and utilities are provided through independent Pow
 
 Run them separately when you need their corresponding tools.
 
-Navigate to the downloaded scripts directory:
+Navigate to the Windows scripts directory:
 
 ```powershell
-Set-Location (Join-Path $env:TEMP 'nvim-config-windows')
+Set-Location "$env:LOCALAPPDATA\nvim\scripts\windows"
 ```
 
 ### 3.1 Standalone script inventory
@@ -106,7 +106,7 @@ Set-Location (Join-Path $env:TEMP 'nvim-config-windows')
 
 ### 3.2 Running standalone scripts
 
-Run a standalone script directly from the downloaded directory.
+Run a standalone script directly from the Windows scripts directory.
 
 For example, install Rust development tools:
 
@@ -128,17 +128,15 @@ Install Docker:
 
 Each standalone script manages its own installation workflow, prerequisites, environment configuration, and verification.
 
+Running a standalone script does not rerun the complete dependency bootstrap.
+
 ### 3.3 Python development tools
 
 Python runtime provisioning and Python development tooling are separate responsibilities.
 
-The main dependency bootstrap:
+The modular dependency bootstrap handles the Python runtime and Neovim provider integration through its core and Python modules.
 
-- Installs and verifies the Python runtime through `00-core.ps1`.
-- Configures the Neovim Python provider through `03-python.ps1`.
-- Installs or verifies `pynvim`.
-
-The standalone `python.ps1` installs additional Python development tools:
+The standalone `python.ps1` script installs additional Python development tools:
 
 | Tool | Purpose |
 |---|---|
@@ -161,7 +159,7 @@ Configures PowerShell shell completion for `ty`.
 
 Reruns the installers and reinstalls the `uv`-managed pytest tool.
 
-The standalone script does not install the Python runtime or configure Neovim's Python provider.
+The standalone script does not replace the Python runtime or Neovim provider responsibilities handled by the modular bootstrap.
 
 ### 3.4 Standalone script notes
 
@@ -173,21 +171,17 @@ The standalone script does not install the Python runtime or configure Neovim's 
 
 ## 4. Install the Neovim Configuration
 
-Dependency provisioning and configuration installation are separate operations. After provisioning the required dependencies, install the configuration manually.
+Dependency provisioning and configuration installation are separate operations. Install the configuration manually.
 
-### 4.1 Back up existing Neovim directories
+### 4.1 Back up the existing configuration
 
-Before installing the configuration, preserve your existing Neovim files.
-
-**Required — configuration directory**
-
-The standard Windows configuration directory is:
+The standard Windows Neovim configuration directory is:
 
 ```text
 %LOCALAPPDATA%\nvim
 ```
 
-If it exists, rename it to create a backup:
+If the directory exists, rename it to preserve the current configuration:
 
 ```powershell
 $ConfigPath = Join-Path $env:LOCALAPPDATA 'nvim'
@@ -202,7 +196,9 @@ if (Test-Path -LiteralPath $ConfigPath) {
 }
 ```
 
-**Optional but recommended — runtime-data directory**
+Do not overwrite an existing backup. Inspect it and preserve any personal files you may need before proceeding.
+
+### 4.2 Back up runtime data (optional)
 
 Neovim stores plugins, caches, logs, swap files, undo history, and other runtime data separately from its configuration.
 
@@ -212,7 +208,7 @@ The standard Windows runtime-data directory is:
 %LOCALAPPDATA%\nvim-data
 ```
 
-If you also want to preserve your existing runtime data, rename it:
+To preserve existing runtime data, rename the directory:
 
 ```powershell
 $DataPath = Join-Path $env:LOCALAPPDATA 'nvim-data'
@@ -227,45 +223,39 @@ if (Test-Path -LiteralPath $DataPath) {
 }
 ```
 
-These operations rename existing directories rather than copying or deleting their contents.
+This step is optional but recommended when you want to preserve existing plugin data and other Neovim state.
 
-Do not overwrite existing backups. Inspect them before proceeding, and preserve any personal files you may need.
+The commands rename existing directories rather than copying or deleting their contents.
 
-### 4.2 Clone nvim-config
+### 4.3 Clone the repository
 
-Clone the repository directly into Neovim's standard configuration directory:
+Clone the project directly into Neovim's standard configuration directory:
 
 ```powershell
 git clone https://github.com/hetfs/nvim-config.git "$env:LOCALAPPDATA\nvim"
 ```
 
-This makes the cloned configuration available at:
+Verify that the repository contains its entry point:
 
-```text
-%LOCALAPPDATA%\nvim
+```powershell
+Test-Path -LiteralPath "$env:LOCALAPPDATA\nvim\init.lua"
 ```
 
-### 4.3 Remove the repository's Git metadata (optional)
+The command should return `True`.
 
-By default, the cloned configuration retains the original repository's Git history and remote configuration.
+### 4.4 Remove Git metadata (optional)
 
-If you prefer to manage the installed configuration independently using your own Git repository, remove the original `.git` directory:
+The cloned configuration retains the original repository's Git history and remote configuration.
+
+If you want to manage the installed configuration independently, you can remove the original `.git` directory:
 
 ```powershell
 Remove-Item -LiteralPath "$env:LOCALAPPDATA\nvim\.git" -Recurse -Force
 ```
 
-This step is optional. Skip it if you want to retain the original repository history and remote configuration.
+This step is optional. Skip it if you want to retain the original repository history and use Git to update the configuration.
 
-### 4.4 Start Neovim
-
-Launch Neovim to load and initialize the configuration:
-
-```powershell
-nvim
-```
-
-Allow the configuration to initialize its plugins and other runtime components.
+Removing `.git` prevents normal Git-based updates from the original repository.
 
 ## 5. Modular Dependency Bootstrap
 
@@ -277,11 +267,11 @@ Its entry point is:
 scripts/windows/bootstrap.ps1
 ```
 
-The bootstrap initializes shared infrastructure, loads the required modules, and invokes their initialization functions in a declared order.
+The bootstrap initializes shared infrastructure, loads the required numbered modules, and invokes their initialization functions in a declared order.
 
 ### 5.1 Directory structure
 
-All Windows dependency provisioning scripts are maintained in `scripts/windows/`.
+The Windows dependency scripts are maintained in `scripts/windows/`.
 
 ```text
 scripts/
@@ -325,11 +315,19 @@ The scripts have two distinct roles:
 | `bootstrap.ps1` and numbered modules | Provision the standard Neovim dependency set | Orchestrated by `bootstrap.ps1` |
 | Standalone scripts | Provision additional tools and development environments | Executed individually |
 
+The numbered filenames identify the standard dependency modules. Their actual loading and initialization order is defined by `bootstrap.ps1`.
+
 ### 5.2 Core infrastructure
 
 `00-core.ps1` provides the shared infrastructure used by the dependency modules.
 
-Its responsibilities include:
+Its initializer is:
+
+```powershell
+Initialize-WinDependCore
+```
+
+The core module is responsible for:
 
 - Initializing and maintaining shared dependency state.
 - Providing consistent status messages.
@@ -348,14 +346,14 @@ The numbered modules organize dependencies by category and execution order.
 
 | Module | Responsibility | Main dependencies and tools |
 |---|---|---|
-| `00-core.ps1` | Shared infrastructure and foundational tools | WinGet, Git, Lazygit, cURL, Python, ShellCheck |
+| `00-core.ps1` | Shared infrastructure and foundational dependencies | WinGet, Git, Lazygit, cURL, foundational utilities |
 | `01-neovim.ps1` | Neovim installation and verification | Neovim |
 | `02-node.ps1` | Node.js runtime and Neovim provider | Node.js, npm, `neovim` |
-| `03-python.ps1` | Python Neovim provider | Python, pip, `pynvim` |
+| `03-python.ps1` | Python runtime and Neovim provider | Python, pip, `pynvim` |
 | `04-navigation.ps1` | Filesystem navigation | fd |
 | `05-search.ps1` | Text search and fuzzy finding | ripgrep, fzf |
 | `06-compiler.ps1` | Native compilation environment | GCC, G++ |
-| `07-treesitter.ps1` | Tree-sitter CLI and compiler prerequisites | Tree-sitter |
+| `07-treesitter.ps1` | Tree-sitter tooling and compiler prerequisites | Tree-sitter |
 | `08-lua-tools.ps1` | Lua formatting | StyLua |
 | `09-bash.ps1` | Bash development tools | Git Bash, Bash Language Server, ShellCheck, shfmt |
 | `10-powershell.ps1` | PowerShell development tools | PowerShell 7, PowerShell Editor Services, PSScriptAnalyzer |
@@ -368,9 +366,7 @@ The numbered modules organize dependencies by category and execution order.
 | `17-sql-tools.ps1` | SQL development tools | SQL Formatter, SQLS |
 | `18-external.ps1` | Additional external utilities | Tectonic, Ghostscript, ImageMagick, Mermaid CLI, GitHub CLI |
 
-Each module exposes an initialization function consumed by the bootstrap.
-
-The module filename and initializer function must match the corresponding entry in the bootstrap inventory. Missing files, duplicate entries, or unavailable initializer functions are treated as bootstrap configuration errors.
+The table describes the module responsibilities and associated tools. Each module's implementation is authoritative for its exact installation commands, package identifiers, version policies, and verification behavior.
 
 ### 5.4 Bootstrap execution lifecycle
 
@@ -384,24 +380,24 @@ The bootstrap loads `00-core.ps1` and invokes:
 Initialize-WinDependCore
 ```
 
-This initializes the shared state and provisions or verifies foundational dependencies.
+This initializes shared state and provisions or verifies foundational dependencies.
 
 **Stage 2 — Validate the module inventory**
 
-The bootstrap checks the declared module definitions, including:
+The bootstrap validates its declared module definitions, including:
 
 - Required filenames and initializer names.
 - Duplicate filenames.
 - Duplicate initializer function names.
-- Existence of every required module file.
+- Existence of required module files.
 
 **Stage 3 — Load dependency modules**
 
-The bootstrap dot-sources the modules in the declared order. This makes their functions available in the current PowerShell scope.
+The bootstrap dot-sources the numbered modules in the declared order. This makes their functions available in the current PowerShell scope.
 
 **Stage 4 — Initialize dependency modules**
 
-The bootstrap verifies that each expected initializer function exists and then invokes the modules in order.
+The bootstrap verifies that each expected initializer function exists and invokes the modules in order.
 
 Each module handles its own dependency installation, verification, and state updates. Shared execution helpers collect failures.
 
@@ -413,6 +409,8 @@ The bootstrap reports the final provisioning state and returns an appropriate pr
 |---|---|
 | `0` | All required bootstrap operations completed successfully |
 | `1` | One or more bootstrap operations failed |
+
+The current implementation of `bootstrap.ps1` remains authoritative for the exact validation and exit-code behavior.
 
 ## 6. Shared Infrastructure and State
 
@@ -450,7 +448,7 @@ Invoke-Step -Name "Verify dependency" -Action {
 } | Out-Null
 ```
 
-Modules use this helper to execute operations and record failures in the shared state.
+Modules use this helper to execute operations and record failures in shared state.
 
 ### 6.3 Application discovery
 
@@ -480,7 +478,7 @@ Get-OrInstallCommand `
 
 These helpers centralize supported package installation, PATH refresh, and installation-state tracking.
 
-Individual modules should reuse the shared helpers where appropriate instead of duplicating package-management logic.
+Individual modules should reuse shared helpers where appropriate instead of duplicating package-management logic.
 
 ### 6.5 PATH management
 
@@ -497,7 +495,7 @@ Modules that install tools into custom directories may also manage their own PAT
 
 The bootstrap and modules use shared state to exchange installation results and dependency information.
 
-The core state includes:
+The core state includes properties such as:
 
 | Property | Purpose |
 |---|---|
@@ -509,9 +507,9 @@ The core state includes:
 | `PythonPrefixArgs` | Arguments required to invoke the selected Python interpreter |
 | `PythonVersion` | Verified Python version |
 
-Individual modules extend the shared state with properties for their own tools, such as `NodePath`, `NpmPath`, `MdxLanguageServerPath`, `TaploPath`, and `SqlFormatterPath`.
+Individual modules may extend shared state with properties for their own tools, such as `NodePath`, `NpmPath`, `MdxLanguageServerPath`, `TaploPath`, and `SqlFormatterPath`.
 
-This allows later modules to reuse previously resolved paths and version information.
+The actual state properties are defined by the core and consuming modules. The examples above should be kept synchronized with those implementations.
 
 Because the scripts use strict PowerShell mode, modules must define their state properties before accessing them and handle optional properties explicitly.
 
@@ -530,9 +528,11 @@ The bootstrap supports different installation mechanisms according to how each d
 
 The Python runtime is provisioned through the core infrastructure. The Python provider module configures the Neovim integration and installs or verifies `pynvim`.
 
+The standalone `python.ps1` script provides additional Python development tooling, including `uv`, `ty`, Ruff, and pytest.
+
 The MDX module also supports optional workspace-specific TypeScript configuration. This is separate from its global MDX language server setup.
 
-Some direct-download installations use additional integrity checks. For example, jq-lsp and Ghostscript verify their downloaded files against configured SHA-256 checksums.
+Some direct-download installations use additional integrity checks. For example, downloaded binaries may be verified against configured SHA-256 checksums.
 
 ### 7.1 Verification policy
 
@@ -565,37 +565,31 @@ Each module determines whether a missing or incorrectly configured dependency sh
 
 ## 8. Running the Modular Bootstrap Manually
 
-The downloaded scripts can be inspected and the modular bootstrap can be run again without repeating the top-level download process.
+The downloaded or cloned project scripts can be inspected, and the modular bootstrap can be run again without repeating the configuration installation.
 
-From the downloaded Windows scripts directory:
+From the project root:
 
 ```powershell
-Set-Location (Join-Path $env:TEMP 'nvim-config-windows\scripts\windows')
+pwsh -NoProfile -ExecutionPolicy Bypass -File ".\scripts\windows\bootstrap.ps1"
+```
+
+Alternatively, from the Windows scripts directory:
+
+```powershell
+Set-Location ".\scripts\windows"
 
 .\bootstrap.ps1
 ```
 
-Alternatively, run the bootstrap from the repository root:
-
-```powershell
-.\scripts\windows\bootstrap.ps1
-```
-
-Or explicitly through PowerShell 7:
-
-```powershell
-pwsh -File .\scripts\windows\bootstrap.ps1
-```
-
 The bootstrap resolves its module paths relative to its own script directory.
 
-Check the exit code when invoking the bootstrap from an automation environment or another PowerShell process:
+When invoking the bootstrap from automation or another PowerShell process, check the process exit code:
 
 ```powershell
 $LASTEXITCODE
 ```
 
-A successful bootstrap returns `0`; a bootstrap with recorded failures returns `1`.
+A successful bootstrap returns `0`; a bootstrap with recorded failures returns `1`, according to the documented bootstrap contract.
 
 ## 9. Troubleshooting
 
@@ -611,18 +605,16 @@ If unavailable, install or repair the Windows App Installer package and verify t
 
 ### 9.2 A dependency module is missing
 
-Example:
+A missing-module error indicates that the bootstrap references a module file that cannot be found at the resolved path.
 
-```text
-Dependency module not found:
-C:\path\to\nvim-config\scripts\windows\08-shellcheck.ps1
-```
+Check:
 
-This indicates that the bootstrap inventory references a module file that does not exist.
+1. The module filename in `bootstrap.ps1`.
+2. The actual filename in `scripts/windows/`.
+3. The path resolution relative to `$PSScriptRoot`.
+4. Whether the module was renamed, removed, or moved.
 
-Check the module definitions in `bootstrap.ps1` and ensure that every filename matches the actual directory structure.
-
-When a module is removed or renamed, update its corresponding bootstrap entry. For example, ShellCheck is managed by `00-core.ps1` and does not require a separate ShellCheck module.
+When a module is removed or renamed, update its corresponding bootstrap entry and any remaining references.
 
 ### 9.3 An initializer function is missing
 
@@ -632,6 +624,7 @@ Verify that:
 2. The module is dot-sourced successfully.
 3. The expected initializer function is defined.
 4. The initializer name matches the corresponding bootstrap entry.
+5. Core initialization completes before dependent modules run.
 
 ### 9.4 The property `Source` cannot be found
 
@@ -676,7 +669,7 @@ Inspect the current PATH:
 $env:PATH -split [System.IO.Path]::PathSeparator
 ```
 
-The core module provides `Update-ProcessPath` to refresh the current process PATH. Modules installing tools into custom directories must also ensure those directories are added where required.
+The core module provides `Update-ProcessPath` to refresh the current process PATH.
 
 A new terminal session may be necessary when an installer modifies persistent user or machine PATH values.
 
@@ -696,23 +689,24 @@ For modular bootstrap failures, inspect the relevant initializer and its verific
 
 Changes to the provisioning system should preserve the separation between shared infrastructure, modular dependency responsibilities, and standalone installation workflows.
 
-### 10.1 Adding or removing a module
+### 10.1 Adding or removing a dependency module
 
 When adding a module:
 
 1. Create the module in `scripts/windows/`.
-2. Choose a descriptive filename and appropriate execution position.
+2. Choose the next appropriate numbered filename.
 3. Define its initializer function.
 4. Reuse core helpers wherever practical.
 5. Define required shared-state properties before accessing them.
 6. Implement installation and verification inside the module.
 7. Add its filename and initializer function to the bootstrap inventory.
 8. Ensure it runs after its prerequisites.
+9. Update the documentation.
 
-When removing a module:
+When removing or renaming a module:
 
-1. Remove its file.
-2. Remove its bootstrap inventory entry.
+1. Update or remove its file.
+2. Remove or update its bootstrap inventory entry.
 3. Remove obsolete initializer references.
 4. Reassign any remaining responsibilities to the appropriate module.
 5. Update the documentation.
@@ -766,8 +760,7 @@ Neovim and the provisioning system use the following standard Windows locations:
 | `%LOCALAPPDATA%\nvim.bak` | Backup of the previous configuration |
 | `%LOCALAPPDATA%\nvim-data` | Neovim runtime data |
 | `%LOCALAPPDATA%\nvim-data.bak` | Optional backup of previous runtime data |
-| `%TEMP%\nvim-config-windows` | Downloaded Windows dependency scripts |
-| `%TEMP%\nvim-config-bootstrap.ps1` | Downloaded top-level dependency bootstrap |
+| `scripts/windows/` | Dependency modules, orchestrator, and standalone scripts inside the project checkout |
 
 Configuration files and runtime data are managed separately. Backing up the configuration does not automatically back up runtime data.
 
@@ -784,11 +777,11 @@ The Windows installation and provisioning process separates configuration manage
 
 | Responsibility | Managed by |
 |---|---|
-| Standard Neovim dependency provisioning | Modular dependency bootstrap |
-| Additional development environments and utilities | Standalone dependency scripts |
+| Standard Neovim dependency provisioning | `scripts/windows/bootstrap.ps1` |
+| Additional development environments and utilities | Standalone scripts |
 | Shared installation infrastructure | `00-core.ps1` |
-| Dependency execution and orchestration | `scripts/windows/bootstrap.ps1` |
-| Downloading Windows dependency scripts | Root-level `bootstrap.ps1` |
+| Dependency module loading and orchestration | `bootstrap.ps1` |
+| Dependency installation and verification | Numbered modules and standalone scripts |
 | Neovim configuration installation and activation | Manual installation procedure |
 
 Neither the modular bootstrap nor the standalone scripts are responsible for:
@@ -806,67 +799,67 @@ Configuration installation remains a manual process. The project does not use a 
 - Windows is the currently documented installation platform.
 - The configuration requires Neovim 0.12.0 or later.
 - PowerShell 7 or later is required for Windows dependency provisioning.
-- The dependency bootstrap provisions Git and the standard tools defined by its Windows modules.
-- Additional development environments and utilities are available through standalone scripts.
+- WinGet is required for supported package installations that use it.
+- The modular dependency entry point is `scripts/windows/bootstrap.ps1`.
+- Numbered modules provision the standard Neovim dependency set.
+- Additional development environments and utilities are provided through standalone scripts.
 - Configuration installation is manual; there is no supported `install.ps1` configuration installer.
-- The installation procedure does not perform an automated local Neovim smoke test; automated validation is handled by CI.
+- The installation procedure does not perform an automated local Neovim smoke test.
 - Existing configuration and runtime-data directories should be backed up before replacing them.
 - Custom `NVIM_APPNAME` installation paths are not supported.
 
 ## 14. Architecture Overview
 
-The Windows dependency provisioning system has two independent execution paths:
+The Windows dependency provisioning system has two execution paths:
 
 ```text
-             Windows Dependency Provisioning
-                          |
-              +-----------+-----------+
-              |                       |
-              v                       v
-       Modular Bootstrap       Standalone Scripts
-              |                       |
-              v                       v
-         bootstrap.ps1          Individual scripts
-              |                 +-----+-----+
-              v                 |     |     |
-          00-core.ps1            v     v     v
-              |                Go   Rust Docker
-              v                Lua  Python ...
-       Shared Infrastructure
-              |
-              v
-        Numbered Modules
-              |
-              v
-      Dependency Installation
-              |
-              v
-          Verification
-              |
-              v
-       Final Bootstrap Result
+              Windows Dependency Provisioning
+                            |
+                +-----------+-----------+
+                |                       |
+                v                       v
+        Modular Bootstrap       Standalone Scripts
+                |                       |
+                v                       v
+          bootstrap.ps1          Individual Scripts
+                |
+                v
+            00-core.ps1
+                |
+                v
+        Shared Infrastructure
+                |
+                v
+        Numbered Dependency Modules
+                |
+                v
+       Installation and Verification
+                |
+                v
+          Final Bootstrap Result
 ```
 
 Configuration installation is a separate process:
 
 ```text
-       Configuration Installation
-                  |
-                  v
-        Back Up Existing Files
-                  |
-                  v
-          Clone nvim-config
-                  |
-                  v
-       Optional Git Metadata Removal
-                  |
-                  v
-           Start Neovim
+          Configuration Installation
+                     |
+                     v
+          Back Up Existing Files
+                     |
+                     v
+             Clone nvim-config
+                     |
+                     v
+        Optional Git Metadata Removal
+                     |
+                     v
+              Start Neovim
 ```
 
-The modular bootstrap provides a consistent and ordered provisioning process for the standard Neovim dependency set. Standalone scripts preserve independent installation workflows for additional tools and development environments.
+The modular bootstrap provides an ordered provisioning process for the standard Neovim dependency set. Standalone scripts preserve independent installation workflows for additional tools and development environments.
 
 This separation keeps the provisioning system maintainable and extensible without forcing every available tool into a single installation sequence.
 
 **Minimum installation. Compose the rest.**
+

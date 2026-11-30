@@ -8,7 +8,7 @@ Its architecture prioritizes a small, reliable foundation, explicit plugin admis
 
 > **Minimum installation. Compose the rest.**
 
-The guiding principle is to build the smallest reliable foundation, compose additional capabilities deliberately, and validate each stage before proceeding.
+The guiding principle is to establish the smallest reliable foundation, add capabilities deliberately, and validate each stage before proceeding.
 
 The architecture is designed to remain understandable as the configuration grows. Each module has a defined responsibility, external dependencies remain separate from Neovim plugins, and implementation status is distinguished from verified behavior and formal stage completion.
 
@@ -23,13 +23,13 @@ Examples include:
 - Native options and key mappings.
 - Autocommands and autocmd groups.
 - Built-in LSP configuration and activation APIs.
-- Native commenting mappings and editing workflows.
+- Native editing and commenting workflows.
 - `vim.pack` for plugin management.
-- Native session and project-related workflows where they satisfy the requirement.
+- Native APIs for session and project-related workflows where they meet the requirement.
 
-External plugins should provide a clearly justified capability rather than duplicate functionality that Neovim already supplies adequately.
+External plugins should provide clearly justified capabilities rather than duplicate functionality Neovim already supplies adequately.
 
-Using an external plugin does not automatically justify introducing additional abstractions around functionality that Neovim already provides.
+Using a plugin does not automatically justify introducing additional abstractions around functionality that Neovim already provides.
 
 ### 2. Explicit plugin admission
 
@@ -37,13 +37,13 @@ A plugin is not installed merely because it appears in documentation, an invento
 
 **Approval is not installation.**
 
-Each plugin must be evaluated against the project's requirements, native alternatives, maintenance considerations, dependencies, and intended stage.
+Each plugin must be evaluated against project requirements, native alternatives, maintenance considerations, dependencies, and its intended implementation stage.
 
 Installation occurs only when the plugin is explicitly admitted into the implementation.
 
 A documented candidate is not necessarily approved, installed, initialized, or validated.
 
-Plugin provisioning and plugin initialization must also remain distinguishable. A provisioned plugin should not be assumed to be operational until its setup and required runtime behavior have been verified.
+Plugin provisioning and initialization are also separate concerns. A provisioned plugin must not be assumed operational until its setup and required runtime behavior have been verified.
 
 ### 3. Modular configuration
 
@@ -55,7 +55,7 @@ Configuration responsibilities are separated into focused Lua modules.
 - `lua/langs/` contains project-owned language packs and language-specific extensions.
 - `lua/lsp/` contains server-specific configuration modules where appropriate.
 
-Modules should have clear responsibilities, avoid unnecessary coupling, and remain easy to inspect and validate.
+Modules should have clear responsibilities, avoid unnecessary coupling, and remain straightforward to inspect and validate.
 
 A module should not duplicate responsibilities already owned by another architectural layer.
 
@@ -73,15 +73,15 @@ The presence of plugin modules or future performance plans does not imply that a
 
 ### 5. Incremental development
 
-The configuration is developed through an authoritative 31-stage roadmap maintained in:
+The configuration follows an authoritative 31-stage roadmap maintained in:
 
 `docs/architecture/roadmap.md`
 
-Each stage has a defined scope, implementation requirements, and validation expectations.
+Each stage defines its scope, implementation requirements, dependencies, and validation expectations.
 
 Work should remain within the active stage until its implementation and required checks are complete.
 
-A later stage must not be used to justify unrelated changes to an earlier one without a concrete architectural reason.
+A later stage must not be used to justify unrelated changes to an earlier stage without a concrete architectural reason.
 
 Stage status must distinguish:
 
@@ -98,7 +98,7 @@ An implemented feature is not automatically a completed stage.
 
 Neovim plugins and external executables are separate dependency categories.
 
-Tools such as language servers, formatters, linters, debuggers, Git utilities, and compilers should be installed and managed outside Neovim's plugin manager unless a documented decision establishes otherwise.
+Tools such as language servers, formatters, linters, debuggers, Git utilities, and compilers should be installed and managed outside Neovim's plugin manager unless a documented architectural decision establishes otherwise.
 
 The project does not adopt Mason as its default external-tool installation mechanism.
 
@@ -112,24 +112,24 @@ Examples include Git hunk operations, project navigation, and session management
 
 Automatic behavior should be introduced only when its scope and consequences are justified.
 
-In particular, session saving and restoration should remain explicit. Automatic session reads and writes are disabled unless a future architectural decision establishes a different policy.
+Session saving and restoration remain explicit. Automatic session reads and writes are disabled unless a future architectural decision establishes a different policy.
 
 ## Runtime Requirements
 
 - **Minimum supported version:** Neovim 0.12.0.
-- **Current compatibility baseline:** Neovim 0.12.
-- **Validated runtime:** Neovim 0.12.6 where applicable to recorded Windows testing.
-- **Future target:** Neovim 0.13, after compatibility has been tested.
+- **Compatibility baseline:** Neovim 0.12.
+- **Recorded Windows validation:** Neovim 0.12.6, where applicable.
+- **Future target:** Neovim 0.13, after compatibility testing.
 
-The configuration should check the minimum version before loading version-dependent modules.
+The configuration should check the minimum supported version before loading version-dependent modules.
 
-Validation must use the supported baseline rather than assuming that behavior on a newer development build guarantees compatibility with the minimum version.
+Validation must use the supported baseline. Successful behavior on a newer development build does not guarantee compatibility with the minimum version.
 
 Windows validation must not be presented as proof of Linux or macOS compatibility.
 
 ## Startup Architecture
 
-The top-level `init.lua` is the startup coordinator. It should perform only the work needed to establish a predictable configuration environment and load the required modules.
+The top-level `init.lua` is the startup coordinator. It should perform only the work needed to establish a predictable configuration environment and load required modules.
 
 The startup contract is:
 
@@ -145,7 +145,7 @@ The core configuration modules include:
 |---|---|
 | `lua/config/options.lua` | Native Neovim options |
 | `lua/config/keymaps.lua` | Centralized user-facing key mappings |
-| `lua/config/autocmds.lua` | Autocommands and related lifecycle behavior |
+| `lua/config/autocmds.lua` | Autocommands and lifecycle behavior |
 
 Feature-specific modules are integrated through the established startup and plugin configuration paths.
 
@@ -202,7 +202,7 @@ Examples include:
 
 The presence of a Lua file under `lua/plugins/` is not, by itself, authorization to install its plugin.
 
-Plugin modules should not imply that installing a plugin also installs its external executables, language servers, adapters, or other system dependencies.
+Plugin modules must not imply that installing a plugin also installs its external executables, language servers, adapters, or other system dependencies.
 
 ### `lua/langs/`
 
@@ -230,13 +230,13 @@ Nested modules provide additional language-specific capabilities where required.
 
 `lua/langs/init.lua` is responsible for discovering and coordinating project-owned language packs.
 
-Discovery must be restricted to this repository's own `lua/langs/` directory.
-
-It must not treat arbitrary `langs/` modules elsewhere on Neovim's runtime path as project-owned packs.
+Discovery must be restricted to this repository's own `lua/langs/` directory. It must not treat arbitrary `langs/` modules elsewhere on Neovim's runtime path as project-owned packs.
 
 Discovery should be deterministic so the registry processes packs in a predictable order.
 
-The registry is responsible for coordinating declarations provided by discovered packs. It should distinguish configured servers from missing or unknown server configurations and avoid repeated setup effects when initialization is invoked more than once.
+The registry coordinates declarations provided by discovered packs. It should distinguish configured servers from missing or unknown server configurations and avoid repeated setup effects when initialization is invoked more than once.
+
+The registry's discovery and initialization behavior must remain consistent with the current implementation and its documented contract.
 
 #### Language-pack contract
 
@@ -298,7 +298,7 @@ Neovim's native `vim.lsp.config()` and `vim.lsp.enable()` APIs remain the interf
 
 Language packs should apply only the overrides needed by this project.
 
-They must not independently duplicate maintained server defaults such as `cmd`, `filetypes`, or `root_markers` without a demonstrated need.
+They should not independently duplicate maintained server defaults such as `cmd`, `filetypes`, or `root_markers` without a demonstrated need.
 
 This avoids unnecessary configuration drift and lets maintained server definitions provide their intended defaults.
 
@@ -463,9 +463,7 @@ Project navigation remains separate from fzf-lua's picker-resume workflow.
 
 Snacks Picker and fzf-lua configuration and mappings must remain independent.
 
-LSP mappings follow the same policy.
-
-The shared `LspAttach` handler requests buffer-local mappings from `lua/config/keymaps.lua` rather than defining separate copies in individual language packs.
+LSP mappings follow the same policy. The shared `LspAttach` handler requests buffer-local mappings from `lua/config/keymaps.lua` rather than defining separate copies in individual language packs.
 
 DAP mappings also follow the central mapping policy.
 
@@ -506,9 +504,11 @@ Examples:
 - Language packs declare supported servers and project-specific overrides.
 - Mason is not part of the default configuration.
 
-The Windows dependency setup scripts have a defined scope.
+The Windows dependency provisioning entry point is:
 
-Tools outside that scope must be installed and verified separately rather than assumed to be covered by a successful script run.
+`scripts/windows/win-depend.ps1`
+
+Tools outside the scope of that script must be installed and verified separately rather than assumed to be covered by a successful run.
 
 The dependency inventory must distinguish required tools, optional tools, plugin dependencies, and platform-specific requirements.
 
@@ -516,17 +516,22 @@ The dependency inventory must distinguish required tools, optional tools, plugin
 
 Installation and dependency provisioning are separate from Neovim's runtime configuration architecture.
 
-The Windows installation and dependency procedures are maintained through the project's scripts and installation documentation.
+Windows dependency provisioning is handled through the project's Windows dependency entry point and supporting modules. Configuration installation remains a separate manual process.
 
-Installation scripts should validate prerequisites and existing configuration state before making changes.
+Platform-specific installation procedures are documented separately:
 
-The installation process must not assume that installing the repository automatically installs every external tool required by every optional language or integration.
+- `docs/platforms/windows/installation.md`
+- `docs/platforms/windows/configuration.md`
+- `docs/platforms/windows/rust-installation.md`
+- `docs/platforms/linux/installation.md`
+
+Installation procedures should validate prerequisites and existing configuration state before making changes.
+
+Installing the repository must not be treated as proof that every external tool required by every optional language or integration is installed.
 
 Platform support must be established through actual installation and runtime validation.
 
-Windows validation does not establish Linux or macOS support.
-
-Documentation should clearly identify supported platforms, minimum versions, external prerequisites, and any remaining platform-specific limitations.
+Windows validation does not establish Linux or macOS support. Documentation should clearly identify supported platforms, minimum versions, external prerequisites, and remaining platform-specific limitations.
 
 ## Validation
 
@@ -559,9 +564,7 @@ For the language-pack registry, tests should verify that:
 - Missing or unknown configurations are handled appropriately.
 - Repeated initialization does not duplicate setup effects.
 
-The existence of a server configuration does not prove that the external executable is available or that a server has attached to a buffer.
-
-These conditions require separate verification.
+The existence of a server configuration does not prove that the external executable is available or that a server has attached to a buffer. These conditions require separate verification.
 
 Git workflows should be tested in a suitable repository.
 
@@ -605,7 +608,7 @@ The current project state distinguishes the following categories:
 | 27–28 | Complete |
 | 29–31 | Planned |
 
-These statuses must be kept synchronized with the authoritative roadmap as implementation and validation progress.
+These statuses must remain synchronized with the authoritative roadmap as implementation and validation progress.
 
 ### Stage 09: LSP and Lua Development
 
@@ -679,7 +682,7 @@ Its scope has not yet been established.
 
 Any future lazy-loading decision must be supported by measured startup performance, explicit architectural justification, and compatibility testing.
 
-It must not be treated as an existing feature or as a prerequisite for the earlier stages.
+It must not be treated as an existing feature or as a prerequisite for earlier stages.
 
 ### Stages 17–28
 
@@ -707,16 +710,28 @@ The following documentation areas must remain consistent:
 
 - `README.md` — project overview, installation entry points, and supported capabilities.
 - `docs/architecture/roadmap.md` — authoritative stage definitions and statuses.
-- `docs/architecture/dependencies.md` — external tools, plugin dependencies, and installation expectations.
-- `docs/architecture/win-install.md` — Windows installation and dependency procedures.
+- `docs/architecture/external-tools.md` — external tools, plugin dependencies, and installation expectations.
+- `docs/platforms/windows/installation.md` — Windows installation and dependency procedures.
+- `docs/platforms/windows/configuration.md` — Windows configuration installation and setup.
+
+Related architectural documents provide more focused guidance:
+
+- `docs/architecture/architecture.md` — overall architecture and module boundaries.
+- `docs/architecture/language-support.md` — language-pack architecture and supported language integrations.
+- `docs/architecture/adding-a-language.md` — procedure for adding language support.
+- `docs/architecture/lsp.md` — native LSP integration.
+- `docs/architecture/git-integration.md` — Git, project navigation, and session workflows.
+- `docs/architecture/keymaps.md` — user-facing mapping policy and inventory.
+- `docs/decisions/language-packs.md` — language-pack architectural decisions.
+- `docs/decisions/lsp-configuration.md` — LSP configuration decisions.
 
 The architecture document explains responsibilities and boundaries.
 
 The roadmap establishes implementation order and status.
 
-The dependency documentation establishes external requirements.
+The external-tools documentation establishes external requirements and dependency expectations.
 
-The installation documentation establishes supported installation procedures.
+The platform documentation establishes supported installation procedures.
 
 A capability should not be described as fully supported merely because its configuration module exists.
 

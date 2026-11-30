@@ -1,202 +1,256 @@
-# Git Recovery Guide: Restoring Neovim Configuration
+# Git Recovery Guide: Restoring the Neovim Configuration
 
-## 1\. Purpose
+## 1. Purpose
 
-This guide documents how to recover Neovim configuration files using Git when an accidental edit, replacement, deletion, or commit damages the configuration.
+This guide documents how to recover the `nvim-config` repository when accidental edits, file replacements, deletions, or commits damage the Neovim configuration.
 
 The recovery process prioritizes:
 
-- Preserving existing configuration files.
-- Recovering previous versions from Git history.
-- Avoiding unnecessary changes to unrelated files.
-- Keeping local and remote Git history consistent.
-- Verifying recovered files before committing changes.
+- Preserving existing configuration files and local work.
+- Recovering known-good versions from Git history.
+- Limiting recovery changes to the affected files.
+- Avoiding unnecessary changes to unrelated configuration.
+- Preserving local and remote Git history whenever possible.
+- Validating recovered files before committing or pushing changes.
 
-**Repository:** `https://github.com/hetfs/nvim-config`
+**Repository:** https://github.com/hetfs/nvim-config
 
-**Local repository:**
+**Example local repository:**
 
-``` powershell
+```powershell
 C:\Users\Administrator\Desktop\nvim-config
 ```
 
-## 2\. Understand the Git recovery options
+The local path is an example. Adjust it to match your repository location.
 
-Git provides several ways to recover files.
+## 2. Understand Git recovery options
+
+Git provides several commands for inspecting and recovering repository state.
 
 | Command | Purpose |
 | --- | --- |
-| `git restore` | Restore files from a previous commit. |
+| `git status` | Inspect staged, unstaged, and untracked changes. |
 | `git log` | Inspect commit history. |
-| `git reflog` | Find previous branch and HEAD positions. |
-| `git branch` | Create or inspect recovery branches. |
-| `git diff` | Compare current and previous configurations. |
+| `git show` | Inspect a commit or a file from a specific commit. |
+| `git reflog` | Locate previous branch and `HEAD` positions. |
+| `git branch` | Create, inspect, and delete branches. |
+| `git diff` | Compare working-tree, staged, and committed changes. |
+| `git restore` | Restore files from the index or a specified commit. |
 | `git revert` | Create a new commit that reverses an earlier commit. |
-| `git reset` | Move the current branch to an earlier commit. |
+| `git reset` | Move the current branch to another commit. |
 
-Choose the recovery method based on what happened. Do not use `git reset --hard` as your first recovery option.
+Choose the recovery method according to the problem:
 
-## 3\. Step 1: Inspect the repository
+- **One damaged file:** Prefer `git restore`.
+- **Several damaged files:** Restore only the affected paths.
+- **Published bad commit:** Prefer `git revert`.
+- **Accidental local commit:** Consider `git reset` after preserving the current state.
+- **Lost branch or previous `HEAD` position:** Inspect `git reflog`.
+
+Do not use `git reset --hard` as the default recovery method. It can permanently discard uncommitted changes.
+
+## 3. Step 1: Inspect the repository
 
 Open PowerShell and navigate to the repository:
 
-``` powershell
-cd C:\Users\Administrator\Desktop\nvim-config
+```powershell
+Set-Location C:\Users\Administrator\Desktop\nvim-config
 ```
 
-Check the current branch and working tree:
+Confirm the current branch and working-tree state:
 
-``` powershell
-git branch
+```powershell
+git branch --show-current
 git status
 ```
 
 Inspect recent commits:
 
-``` powershell
+```powershell
 git log -5 --oneline
 ```
 
-This establishes the current repository state before making changes.
+Check whether the local branch tracks a remote branch:
 
-## 4\. Step 2: Create a safety backup
+```powershell
+git branch -vv
+```
 
-Before recovering files, create a backup branch.
+This establishes the current repository state before recovery begins.
 
-``` powershell
+Do not proceed with destructive commands until you understand which changes are committed, staged, unstaged, or untracked.
+
+## 4. Step 2: Preserve the current state
+
+Before recovering files, preserve any work that may still be needed.
+
+### Create a backup branch
+
+Create a branch pointing to the current commit:
+
+```powershell
 git branch backup-before-recovery
 ```
 
-Verify that it exists:
+If that branch already exists, choose a different name rather than overwriting it.
 
-``` powershell
-git branch
+Verify the branch:
+
+```powershell
+git branch --list
 ```
 
-If you have uncommitted changes, preserve them first. For example, create a patch:
+A backup branch preserves the current commit and its history. It does not preserve uncommitted changes.
 
-``` powershell
+### Preserve staged and unstaged changes
+
+Create separate patches:
+
+```powershell
 git diff > ..\nvim-config-before-recovery.patch
 git diff --cached > ..\nvim-config-staged-before-recovery.patch
 ```
 
-These commands preserve tracked unstaged and staged changes separately. They do not include untracked files, so inspect those with:
+These commands preserve tracked unstaged and staged changes separately.
 
-``` powershell
+They do not include untracked files. Inspect those with:
+
+```powershell
 git status --short
 ```
 
-Copy important untracked files separately if necessary.
+Copy important untracked files separately before proceeding.
 
-## 5\. Step 3: Find the previous working configuration
+If the repository contains changes that should be preserved together, another option is to create a temporary commit on a dedicated recovery branch. Do not commit unrelated or sensitive files accidentally.
 
-Inspect the commit history:
+## 5. Step 3: Find the previous working version
 
-``` powershell
+Inspect the history of the affected file:
+
+```powershell
 git log --oneline --all -- lua/config/options.lua
 ```
 
-Replace `lua/config/options.lua` with the path of the file you want to recover.
+Replace `lua/config/options.lua` with the path of the file being recovered.
 
-To inspect a particular version:
+Inspect a particular version without changing the working tree:
 
-``` powershell
+```powershell
 git show COMMIT_ID:lua/config/options.lua
 ```
 
 For example:
 
-``` powershell
+```powershell
 git show 68cc00a:lua/config/options.lua
 ```
 
-This displays the file as it existed in that commit without changing your working tree.
+To inspect the commit itself:
 
-If the commit is difficult to find, inspect the reference history:
+```powershell
+git show --stat 68cc00a
+```
 
-``` powershell
+If the required commit is difficult to locate, inspect the reference history:
+
+```powershell
 git reflog --all
 ```
 
-The reflog records recent movements of Git references, including previous HEAD positions and resets. It can help locate commits that are no longer reachable from your current branch.
+The reflog records recent movements of Git references, including previous `HEAD` positions and branch updates. It can help locate commits that are no longer reachable from the current branch.
 
-## 6\. Step 4: Recover an individual configuration file
+A reflog entry is local to the repository. It is not a substitute for a remote backup.
+
+## 6. Step 4: Recover an individual configuration file
 
 When only one file is damaged, restore that file instead of rolling back the entire repository.
 
 Use:
 
-``` powershell
+```powershell
 git restore --source=COMMIT_ID -- lua/config/options.lua
 ```
 
 Example:
 
-``` powershell
+```powershell
 git restore --source=68cc00a -- lua/config/options.lua
 ```
 
-This restores the file from commit `68cc00a` into your working tree.
-
-It does not automatically create a commit.
+This restores the tracked file from the selected commit into the working tree. It does not create a commit.
 
 Inspect the result:
 
-``` powershell
+```powershell
 git diff -- lua/config/options.lua
-git status
+git status --short
 ```
 
-Repeat the process for other files if necessary.
+Repeat the operation for other affected files as necessary.
 
-**Important:** `git restore` can overwrite the current version of the selected file. Make sure you have preserved any changes you still need.
+**Important:** `git restore` can overwrite the current working-tree version of the selected file. Preserve any changes you still need before running it.
 
-## 7\. Step 5: Recover multiple files
+By default, this command restores the working tree. It does not reset the index. If the file is also staged and you intend to replace the staged version, handle the index deliberately and inspect the result with `git diff --cached`.
+
+## 7. Step 5: Recover multiple files
 
 To restore several files from the same commit:
 
-``` powershell
+```powershell
 git restore --source=COMMIT_ID -- `
-  lua/config/options.lua `
-  lua/config/keymaps.lua `
-  lua/config/autocmds.lua
+    lua/config/options.lua `
+    lua/config/keymaps.lua `
+    lua/config/autocmds.lua
 ```
 
-Replace the paths with the actual files you need.
+Replace these paths with the actual files being recovered.
 
-To restore a directory, use:
+To restore a directory:
 
-``` powershell
+```powershell
 git restore --source=COMMIT_ID -- lua/config/
 ```
 
-Be careful: this replaces the tracked files in that directory with their versions from the selected commit. It may overwrite newer changes in those files.
+**Caution:** Restoring a directory replaces the working-tree versions of all matching tracked files in that directory with their versions from the selected commit. This may overwrite newer changes.
 
-Always inspect the resulting diff before proceeding.
+For safer recovery, restore individual files whenever possible.
 
-## 8\. Step 6: Compare recovered files with the previous version
+After restoring multiple files, inspect the complete result:
+
+```powershell
+git status --short
+git diff
+```
+
+## 8. Step 6: Compare and inspect the recovered configuration
 
 Before committing, inspect the changes:
 
-``` powershell
+```powershell
 git diff
 ```
 
 For a specific file:
 
-``` powershell
+```powershell
 git diff -- lua/config/options.lua
 ```
 
 Check for whitespace errors:
 
-``` powershell
+```powershell
 git diff --check
 ```
 
-Verify that unrelated configuration sections remain intact.
+Confirm that:
 
-For example, when modifying `lua/config/options.lua`, check that all existing sections remain present:
+- Only the intended files have changed.
+- Existing configuration sections remain intact.
+- No unrelated settings or mappings have been removed.
+- The recovered content comes from the intended commit.
+- No accidental formatting or line-ending changes were introduced.
+
+For example, when modifying `lua/config/options.lua`, verify that all existing sections remain present:
 
 - Shell
 - Editor Behavior
@@ -214,149 +268,180 @@ For example, when modifying `lua/config/options.lua`, check that all existing se
 
 Do not replace an entire configuration file when only one section needs modification.
 
-## 9\. Step 7: Validate the recovered configuration
+## 9. Step 7: Validate the recovered configuration
 
 For Neovim Lua configuration files, run the project's syntax checks where available.
 
 For example:
 
-``` powershell
+```powershell
 nvim --headless -u NONE `
-  -c "lua assert(loadfile('lua/config/options.lua'))" `
-  -c "qa"
+    -c "lua assert(loadfile('lua/config/options.lua'))" `
+    -c "qa"
 ```
 
-This checks whether the selected Lua file can be parsed.
+This checks whether the selected Lua file can be parsed. It does not verify that the file works correctly when loaded by the complete configuration.
 
-Then launch Neovim using your actual configuration:
+Then launch Neovim using the actual configuration:
 
-``` powershell
+```powershell
 nvim
 ```
 
 Check for startup errors and confirm that the restored behavior works as expected.
 
-Run the repository's relevant tests or smoke checks if they are available.
+Run applicable project checks, including:
 
-## 10\. Step 8: Commit the recovered configuration
+- Lua syntax checks.
+- Configuration smoke tests.
+- Formatting checks.
+- Relevant language or plugin validation.
+- `git diff --check`.
 
-Once the recovered files have passed inspection and validation, stage only the files you intended to recover:
+Successful syntax validation alone does not establish that the configuration behaves correctly. Verify the affected functionality in a real Neovim session.
 
-``` powershell
+## 10. Step 8: Commit the recovered configuration
+
+Once the recovered files have passed inspection and validation, stage only the files intended for recovery.
+
+For example:
+
+```powershell
 git add lua/config/options.lua
 ```
 
 Review the staged changes:
 
-``` powershell
+```powershell
 git diff --cached
 git diff --cached --check
 ```
 
-Commit:
+Confirm that no unrelated files have been staged:
 
-``` powershell
+```powershell
+git status
+```
+
+Commit the recovery:
+
+```powershell
 git commit -m "restore previous Neovim configuration"
 ```
 
 This creates a new commit without rewriting existing Git history.
 
-## 11\. Step 9: Push the recovery to GitHub
+## 11. Step 9: Push and verify the recovery
 
-Push the changes:
+Push the recovery commit to the appropriate remote branch:
 
-``` powershell
+```powershell
 git push origin main
 ```
 
 Verify synchronization:
 
-``` powershell
+```powershell
 git status
 git log -3 --oneline
 ```
 
-Expected status:
+Expected status when the local branch is synchronized and the working tree is clean:
 
-``` text
+```text
 On branch main
 Your branch is up to date with 'origin/main'.
 
 nothing to commit, working tree clean
 ```
 
-Your local configuration and GitHub repository should now contain the recovered files.
+The local repository and GitHub should now contain the recovered configuration.
 
-## 12\. Recovering after an accidental commit
+If the push is rejected, inspect the remote changes before attempting another push. Do not force-push simply to bypass a rejected update.
 
-If you accidentally commit a broken configuration, first inspect the commit:
+## 12. Recovering after an accidental commit
 
-``` powershell
+If a broken configuration has already been committed, first inspect the commit:
+
+```powershell
 git log -5 --oneline
 git show --stat COMMIT_ID
 ```
 
-There are two different recovery approaches.
+Choose the recovery approach based on whether the commit has been published and whether history rewriting is appropriate.
 
 ### Option A: Use `git revert` (recommended for published commits)
 
 If the bad commit has already been pushed and you want to preserve shared history:
 
-``` powershell
+```powershell
 git revert COMMIT_ID
 git push origin main
 ```
 
-Git creates a new commit that reverses the selected commit.
+Git creates a new commit that reverses the changes introduced by the selected commit.
 
-This is generally the safest approach for shared branches.
+This is generally the safest approach for shared branches because it does not rewrite existing history.
 
-### Option B: Use `git reset` (only when intentionally rewriting history)
+Review the resulting changes before pushing:
 
-If you explicitly want to move the branch back to an earlier commit:
+```powershell
+git show --stat HEAD
+git show --format=fuller HEAD
+```
 
-First create a backup branch:
+If the commit cannot be reverted cleanly, resolve the conflicts carefully and validate the resulting configuration.
 
-``` powershell
+### Option B: Use `git reset` (when intentionally rewriting history)
+
+Use `git reset` only when you deliberately want to move the current branch to an earlier commit.
+
+First preserve the current commit:
+
+```powershell
 git branch backup-before-reset
 ```
 
-Inspect the commits:
+Inspect the recent history:
 
-``` powershell
+```powershell
 git log -5 --oneline
 ```
 
-Move the branch back one commit:
+Move the current branch back one commit:
 
-``` powershell
+```powershell
 git reset --hard HEAD~1
 ```
 
 Verify the result:
 
-``` powershell
+```powershell
 git status
 git log -3 --oneline
 ```
 
-If the commit had already been pushed, updating GitHub requires rewriting the remote branch:
+**Warning:** `git reset --hard` discards staged and unstaged tracked changes in the working tree. Preserve anything important before using it.
 
-``` powershell
+If the removed commit had already been pushed, updating the remote branch requires rewriting its history:
+
+```powershell
 git push --force-with-lease origin main
 ```
 
-**Warning:** This changes published branch history. Coordinate with anyone else using the branch and use `--force-with-lease`, not plain `--force`.
+This changes published branch history. Coordinate with anyone else using the branch and inspect the remote state before proceeding.
 
-Do not use this approach merely to undo a file change. Prefer restoring the affected file or using `git revert`.
+Use `--force-with-lease`, not plain `--force`, to reduce the risk of overwriting remote work added by someone else.
 
-## 13\. Recovering a deleted backup branch
+Do not use this approach merely to undo a file change. Prefer `git restore` for individual files or `git revert` for published commits.
 
-If you accidentally delete a recovery branch, the commits may still be recoverable.
+## 13. Recovering a deleted backup branch
+
+If a recovery branch is accidentally deleted, its commit may still be recoverable.
 
 Inspect the reflog:
 
-``` powershell
+```powershell
 git reflog --all
 ```
 
@@ -364,49 +449,56 @@ Find the commit that the deleted branch pointed to.
 
 Recreate the branch:
 
-``` powershell
+```powershell
 git branch recovery-branch COMMIT_ID
 ```
 
 For example:
 
-``` powershell
+```powershell
 git branch recovery-branch f46a4a5
+```
+
+Verify the branch:
+
+```powershell
+git log -1 --oneline recovery-branch
+git branch --list
 ```
 
 If the commit still exists locally, this recreates a branch pointing to it.
 
-If the commit is no longer available locally, check whether it exists on another remote or in another clone. Git cannot recover an object that has been permanently pruned and has no remaining copy.
+If the commit is no longer available locally, check whether it exists on a remote or in another clone. Git cannot recover an object that has been permanently pruned and has no remaining copy.
 
-## 14\. Step 10: Clean up temporary recovery branches
+## 14. Step 10: Clean up temporary recovery branches
 
-Keep your backup branch until the recovery is fully verified.
+Keep the backup branch until the recovery has been fully verified and safely committed.
 
-List branches:
+List local branches:
 
-``` powershell
+```powershell
 git branch
 ```
 
-When you are certain that the recovered configuration is correct and safely committed, remove the temporary branch:
+When you are certain that the recovered configuration is correct and the backup is no longer needed, remove the temporary branch:
 
-``` powershell
+```powershell
 git branch -d backup-before-recovery
 ```
 
-If Git reports that the branch is not fully merged, inspect it before deciding whether to force-delete it.
+If Git reports that the branch is not fully merged, inspect its commits before deciding whether to force-delete it.
 
-Only when you are certain that you no longer need its commits:
+Only when you are certain that its commits are no longer needed should you use:
 
-``` powershell
+```powershell
 git branch -D backup-before-recovery
 ```
 
-The `-D` option deletes the branch reference even when Git considers it unmerged. It does not delete your current branch or working files.
+The `-D` option deletes the branch reference even when Git considers it unmerged. It does not delete the current branch or working files, but it can make commits harder to locate later.
 
-## 15\. Real recovery example: `lua/config/options.lua`
+## 15. Historical recovery example: `lua/config/options.lua`
 
-This section records the actual recovery performed in this repository.
+This section records a recovery previously performed in this repository. It documents the actual recovery approach rather than prescribing it as the default method for future incidents.
 
 ### Initial problem
 
@@ -418,31 +510,31 @@ The incorrect change had already been committed and pushed.
 
 A backup branch was created:
 
-``` powershell
+```powershell
 git branch backup-before-reset
 ```
 
 The previous commit was restored:
 
-``` powershell
+```powershell
 git reset --hard HEAD~1
 ```
 
 The remote branch was synchronized with the restored history:
 
-``` powershell
+```powershell
 git push --force-with-lease
 ```
 
 The original file was inspected:
 
-``` powershell
+```powershell
 git show HEAD:lua/config/options.lua
 ```
 
 The incorrect version was compared with the original:
 
-``` powershell
+```powershell
 git show backup-before-reset:lua/config/options.lua
 git diff HEAD backup-before-reset -- lua/config/options.lua
 ```
@@ -451,7 +543,7 @@ The original full configuration was preserved, and only the Windows PowerShell s
 
 After validation, the corrected file was committed:
 
-``` powershell
+```powershell
 git add lua/config/options.lua
 
 git commit -m "improve Windows PowerShell shell configuration"
@@ -459,17 +551,17 @@ git commit -m "improve Windows PowerShell shell configuration"
 git push
 ```
 
-### Final verified state
+### Recorded final state
 
-The final commit was:
+The final recovery commit was:
 
-``` text
+```text
 82fb4d9 improve Windows PowerShell shell configuration
 ```
 
 The repository was synchronized with GitHub:
 
-``` text
+```text
 On branch main
 Your branch is up to date with 'origin/main'.
 
@@ -478,47 +570,56 @@ nothing to commit, working tree clean
 
 The temporary branch was subsequently deleted:
 
-``` powershell
+```powershell
 git branch -D backup-before-reset
 ```
 
-This completed the recovery.
+This completed the recorded recovery.
 
-## 16\. Recommended recovery workflow
+**Note:** This historical example used `reset --hard` and a force-with-lease push because the recovery involved an already-published commit and an intentional history rewrite. For ordinary future recovery, prefer restoring affected files or reverting published commits.
+
+## 16. Recommended recovery workflow
 
 For future configuration changes, follow this sequence:
 
-1. Inspect the repository status.
-2. Create a backup branch before risky changes.
-3. Identify the correct previous commit.
-4. Restore only the affected files.
-5. Inspect the diff for unintended changes.
-6. Run syntax checks and relevant tests.
-7. Stage only the intended files.
-8. Commit the recovered configuration.
-9. Push to GitHub.
-10. Verify that the working tree is clean.
-11. Remove the temporary backup branch only after verification.
+1. Inspect the current branch and working-tree status.
+2. Preserve staged, unstaged, and untracked work.
+3. Create a backup branch before risky recovery operations.
+4. Identify the correct previous commit.
+5. Restore only the affected files whenever possible.
+6. Inspect the complete diff for unintended changes.
+7. Run syntax checks and relevant tests.
+8. Stage only the intended recovery files.
+9. Review the staged diff before committing.
+10. Commit the recovery with a descriptive message.
+11. Push to the appropriate remote branch.
+12. Verify that the local branch is synchronized and the working tree is clean.
+13. Remove temporary recovery branches only after verification.
 
-## 17\. Important rules
+## 17. Recovery rules
 
-- Never replace a complete configuration file when only one section needs modification.
-- Never run `git reset --hard` without understanding what will be discarded.
-- Never force-push without first inspecting the branch history and creating a backup.
+- Never replace an entire configuration file when only one section needs modification.
+- Never run `git reset --hard` without understanding which changes will be discarded.
+- Preserve uncommitted and untracked work before destructive recovery operations.
 - Prefer `git restore` for individual file recovery.
 - Prefer `git revert` for undoing published commits without rewriting history.
-- Use `git reflog` when a previous commit or branch position is difficult to locate.
-- Always inspect `git diff` before committing recovered files.
+- Use `git reflog` to locate previous branch or `HEAD` positions.
+- Inspect `git diff` and `git diff --cached` before committing.
+- Avoid force-pushing unless history rewriting is intentional and coordinated.
+- Use `--force-with-lease` instead of plain `--force` when a force-push is necessary.
 - Keep recovery commits focused and descriptive.
+- Validate recovered behavior in Neovim, not just through syntax checks.
 
 ---
 
 **Project principle:** Preserve the existing architecture. Recover only what is necessary. Validate before committing.
 
-**Primary Git documentation:**
+## References
 
-- Git Restore: https://git-scm.com/docs/git-restore
-- Git Reflog: https://git-scm.com/docs/git-reflog
-- Git Revert: https://git-scm.com/docs/git-revert
-- Git Reset: https://git-scm.com/docs/git-reset
-- Git Branch: https://git-scm.com/docs/git-branch
+- [Git Restore](https://git-scm.com/docs/git-restore)
+- [Git Log](https://git-scm.com/docs/git-log)
+- [Git Reflog](https://git-scm.com/docs/git-reflog)
+- [Git Revert](https://git-scm.com/docs/git-revert)
+- [Git Reset](https://git-scm.com/docs/git-reset)
+- [Git Branch](https://git-scm.com/docs/git-branch)
+- [Git Diff](https://git-scm.com/docs/git-diff)

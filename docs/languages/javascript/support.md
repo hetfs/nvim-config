@@ -15,21 +15,23 @@ It supports:
 - Expo
 - Next.js
 
-The architecture reuses the existing language infrastructure rather than introducing separate language packs, language servers, formatters, or completion engines for individual frameworks.
+The integration reuses the existing language infrastructure rather than introducing separate language packs, language servers, formatters, or completion engines for individual frameworks.
 
-The integration follows the project's core philosophy:
+Its guiding principle is:
 
 **Minimum installation. Compose the rest.**
 
-Its primary objectives are:
+The primary objectives are to:
 
 1. Preserve the existing JavaScript and TypeScript language foundations.
 2. Provide consistent React, JSX, and TSX editing support.
-3. Identify supported frameworks from project evidence.
-4. Support project-aware development workflows.
+3. Identify supported frameworks from package dependency declarations.
+4. Provide project-aware development workflows.
 5. Respect project-local dependencies and package-manager configuration.
 6. Avoid automatic dependency installation and unnecessary framework-specific infrastructure.
-7. Keep language configuration independent from project execution.
+7. Keep language configuration independent of project execution.
+
+This document describes the language architecture, project-context model, framework classification rules, package-manager resolution, project workflows, validation requirements, and current implementation status.
 
 ## 2. Architectural principles
 
@@ -45,11 +47,9 @@ The existing language packs provide:
 - Formatter metadata.
 - Language-server activation through the shared LSP integration.
 
-React, React Native, Expo, and Next.js reuse this foundation.
+React, React Native, Expo, and Next.js reuse this foundation. Framework support must not introduce duplicate language servers, formatters, parsers, or completion engines.
 
-No framework should introduce a duplicate language server, formatter, parser, or completion engine.
-
-| Capability | Existing owner |
+| Capability | Owner |
 |---|---|
 | Language configuration | JavaScript and TypeScript language packs |
 | JSX and TSX parsing | Tree-sitter |
@@ -76,24 +76,22 @@ Each technology has a defined responsibility.
 
 React is a shared integration, not an independent language pack.
 
-Expo extends the React Native ecosystem. An Expo project must not activate duplicate generic React Native workflows.
+Expo extends the React Native ecosystem. When a package declares both `expo` and `react-native`, it is classified as an Expo project while retaining the React Native dependency evidence. Generic React Native workflows must not be activated solely because that dependency is present.
 
-Next.js is independently detectable and may coexist with Expo or React Native classifications.
-
-Framework detection should report the technologies declared by a package without assuming that they are mutually exclusive.
+Next.js detection is independent of Expo and React Native classification. The detector reports matching declarations without assuming that framework classifications are mutually exclusive.
 
 ### 2.3 Separation of concerns
 
 The integration separates four responsibilities:
 
 1. Language infrastructure.
-2. Project context discovery.
+2. Project-context discovery.
 3. Framework classification.
 4. Project workflow execution.
 
 This prevents framework-specific behavior from leaking into language-server configuration or language-pack metadata.
 
-A framework detector should not become a command runner. A language pack should not become a project manager.
+A framework detector must not become a command runner. A language pack must not become a project manager. Project discovery must not execute scripts.
 
 ## 3. Language infrastructure
 
@@ -150,11 +148,11 @@ It supports:
 - TypeScript formatter configuration.
 - TypeScript and TSX Tree-sitter parser mappings.
 
-Both JavaScript and TypeScript reuse the shared VTSLS integration.
+Both JavaScript and TypeScript reuse the shared VTSLS integration. Server configuration and activation remain centralized rather than duplicated across language packs.
 
 ### 3.3 Language support matrix
 
-| Language | File extension | Filetype | Formatter | Tree-sitter parser |
+| Language | Extension | Filetype | Formatter | Tree-sitter parser |
 |---|---|---|---|---|
 | JavaScript | `.js` | `javascript` | Prettier | `javascript` |
 | JSX | `.jsx` | `javascriptreact` | Prettier | `javascript` |
@@ -169,20 +167,22 @@ The shared VTSLS integration is located at:
 lua/lsp/servers/vtsls.lua
 ```
 
-It owns the server configuration and activation for JavaScript and TypeScript.
+It owns language-server configuration and activation for JavaScript and TypeScript.
 
 The implementation uses Neovim's native LSP interfaces:
 
 - `vim.lsp.config()`
 - `vim.lsp.enable()`
 
-It must not introduce the legacy `require("lspconfig")` setup pattern.
+The project does not use the legacy `require("lspconfig")` setup pattern.
+
+The `nvim-lspconfig` plugin may provide the maintained server definition, while Neovim's native LSP client remains responsible for configuration and lifecycle management.
 
 Framework-specific language-server configurations are outside the scope of this integration.
 
 ### 3.5 Formatting and completion
 
-The existing shared integrations remain authoritative.
+Existing shared integrations remain authoritative.
 
 | Component | Responsibility |
 |---|---|
@@ -191,49 +191,49 @@ The existing shared integrations remain authoritative.
 | Tree-sitter | Syntax parsing |
 | VTSLS | JavaScript and TypeScript language intelligence |
 
-Prettier remains the configured formatter for JavaScript, JSX, TypeScript, and TSX.
+Prettier is the configured formatter for JavaScript, JSX, TypeScript, and TSX.
 
-Formatting follows the existing manual formatting policy. Framework detection must not introduce automatic format-on-save behavior.
+Formatting follows the project's existing manual-formatting policy. Framework detection must not introduce automatic format-on-save behavior or a separate formatter configuration.
 
 ## 4. Project context and framework detection
 
 ### 4.1 Purpose
 
-Project context discovery identifies the package associated with the current buffer and provides information needed by project workflows.
+Project-context discovery identifies the package associated with the current buffer and provides the information required by project workflows.
 
-Framework detection identifies the supported frameworks declared by that package.
+Framework detection identifies supported frameworks declared by that package.
 
-These responsibilities provide useful project context without coupling framework identification to command execution.
+These responsibilities provide project-aware behavior without coupling framework identification to command execution.
 
 ### 4.2 Project evidence
 
-Project context may use the following evidence:
+Project context may use several kinds of evidence:
 
-- `package.json` files.
+- `package.json` manifests.
 - Workspace manifests.
 - Framework configuration files.
 - Project-local scripts.
 - Package-manager declarations.
 - Package-manager lockfiles.
 
-However, these sources have different responsibilities.
+Each source has a distinct responsibility.
 
 | Evidence | Responsibility |
 |---|---|
-| Nearest `package.json` | Package identity and declared dependencies |
-| `dependencies` | Framework dependency evidence |
+| Nearest `package.json` | Current package identity and declared dependencies |
+| `dependencies` | Runtime dependency evidence |
 | `devDependencies` | Development dependency evidence |
-| `optionalDependencies` | Optional framework dependency evidence |
+| `optionalDependencies` | Optional dependency evidence |
 | Framework configuration files | Additional project context |
 | Package scripts | Available project operations |
 | `packageManager` | Explicit package-manager declaration |
 | Workspace lockfiles | Package-manager inference when declarations are absent |
 
-**Framework classification must remain dependency-based.**
+**Framework classification is dependency-based.**
 
 Configuration files, scripts, lockfiles, directory names, and globally installed CLIs must not independently establish that a package uses a particular framework.
 
-This keeps classification deterministic and prevents unrelated files from producing false positives.
+This keeps classification deterministic and prevents unrelated project files from producing false positives.
 
 ### 4.3 Package resolution
 
@@ -264,9 +264,11 @@ It must not:
 
 - Classify the package using dependencies declared only by `packages/web`.
 - Execute scripts from a sibling package.
-- Assume that every package in the workspace uses the same framework.
+- Assume every package in the workspace uses the same framework.
 
 The workspace root is resolved separately for workspace-level metadata and package-manager discovery.
+
+Package resolution and workspace resolution must remain distinct. The nearest package determines package-level operations; the workspace root supplies workspace-level context.
 
 ### 4.4 Dependency sections
 
@@ -278,11 +280,9 @@ Framework detection examines:
 
 A dependency is considered declared when its package name exists in one of these sections.
 
-The detector does not need the dependency to be installed.
+Detection does not require the dependency to be installed. It must not inspect `node_modules`, access the network, or execute package-manager commands.
 
-It does not need to inspect `node_modules`.
-
-It does not need to access the network.
+The detector identifies declarations, not whether the framework installation is complete or operational.
 
 ## 5. Framework detection rules
 
@@ -292,16 +292,16 @@ The detection layer recognizes three framework classifications:
 - React Native.
 - Next.js.
 
-Each framework has a dedicated detection flag.
+It also preserves the underlying React Native dependency evidence.
 
 ### 5.1 Detection rules
 
 | Dependency evidence | `expo` | `react_native` | `react_native_dependency` | `nextjs` |
 |---|---:|---:|---:|---:|
-| `expo` + `react-native` | `true` | `false` | `true` | `false` |
+| `expo` and `react-native` | `true` | `false` | `true` | `false` |
 | `react-native` only | `false` | `true` | `true` | `false` |
 | `next` only | `false` | `false` | `false` | `true` |
-| `expo` + `react-native` + `next` | `true` | `false` | `true` | `true` |
+| `expo`, `react-native`, and `next` | `true` | `false` | `true` | `true` |
 | `expo` only | `true` | `false` | `false` | `false` |
 | No matching dependencies | `false` | `false` | `false` | `false` |
 
@@ -335,7 +335,7 @@ Expected result:
 
 **Rule:** If `expo` is declared, set `expo = true`.
 
-Expo applications commonly declare React Native as a dependency. Therefore, the presence of `react-native` must not cause an Expo application to be classified as a generic React Native project.
+Expo applications commonly declare React Native as a dependency. Its presence must not cause an Expo application to be classified as a generic React Native project.
 
 Expo takes precedence for framework classification, but the underlying React Native dependency evidence must be preserved.
 
@@ -403,8 +403,6 @@ Next.js detection is independent of Expo and React Native detection.
 
 The detector must retain `react_native_dependency` separately from `react_native`.
 
-These flags represent different concepts.
-
 | Flag | Meaning |
 |---|---|
 | `react_native` | The package is classified as a generic React Native project. |
@@ -421,7 +419,7 @@ For example, an Expo application may produce:
 }
 ```
 
-Retaining this distinction preserves dependency evidence for future integrations and workflow decisions.
+This distinction preserves dependency evidence for future integrations and workflow decisions without activating duplicate generic React Native workflows.
 
 ### 5.6 Combined framework detection
 
@@ -452,7 +450,7 @@ Expected result:
 
 The detection layer reports declared dependencies. It must not reject combinations or assume that supported frameworks are mutually exclusive.
 
-This is important for monorepos and packages supporting multiple application targets.
+This is particularly important for monorepos and packages supporting multiple application targets.
 
 ### 5.7 Detection implementation
 
@@ -509,7 +507,7 @@ The workflow supports:
 - Yarn
 - Bun
 
-Package-manager resolution must be deterministic and must respect the project's existing configuration.
+Package-manager resolution must be deterministic and respect the project's existing configuration.
 
 ### 6.2 Resolution priority
 
@@ -522,7 +520,9 @@ The resolution process follows this order:
 
 An explicit declaration takes precedence over lockfile inference.
 
-When package and workspace declarations conflict, the resolver must report the inconsistency rather than silently selecting one.
+When package-level and workspace-level declarations conflict, the resolver must report the inconsistency rather than silently selecting one.
+
+The resolver must not treat an arbitrary lockfile elsewhere in the workspace as evidence for the current package.
 
 ### 6.3 Recognized lockfiles
 
@@ -533,7 +533,7 @@ When package and workspace declarations conflict, the resolver must report the i
 | Yarn | `yarn.lock` |
 | Bun | `bun.lock` or `bun.lockb` |
 
-Lockfile discovery should occur at the resolved workspace root, not indiscriminately across sibling packages.
+Lockfile discovery occurs at the resolved workspace root, not indiscriminately across sibling packages.
 
 ### 6.4 Conflicting lockfiles
 
@@ -562,7 +562,7 @@ Resolving a package manager does not guarantee that its executable is available.
 
 Before execution, the workflow must check that the selected executable can be found.
 
-If the executable is unavailable, the workflow should report the issue and stop.
+If it is unavailable, the workflow must report the issue and stop.
 
 It must not silently substitute another package manager or install the missing executable.
 
@@ -572,7 +572,7 @@ Corepack must not be used as an implicit package-manager installation mechanism.
 
 Corepack can download package-manager releases. This conflicts with the project's explicit dependency-management policy.
 
-Any future Corepack integration must have an explicit, controlled policy that does not introduce unexpected network activity or automatic installation.
+Any future Corepack integration requires an explicit, controlled policy that prevents unexpected network activity or automatic installation.
 
 ## 7. Project workflows
 
@@ -590,7 +590,7 @@ Their responsibilities include:
 - Building platform-appropriate commands.
 - Executing scripts in terminal buffers.
 
-Framework detection provides project context to these workflows but does not own their execution.
+Framework detection supplies project context to these workflows but does not own their execution.
 
 ### 7.2 Existing workflow mappings
 
@@ -616,7 +616,7 @@ in:
 lua/config/keymaps.lua
 ```
 
-Mappings must remain buffer-local and must be registered through the existing keymap architecture.
+Mappings must remain buffer-local and be registered through the existing keymap architecture.
 
 ### 7.3 Package scripts as the source of truth
 
@@ -686,8 +686,6 @@ This separation is essential for reliable monorepo behavior.
 
 The architecture allows future framework-aware workflows without creating framework-specific language infrastructure.
 
-Potential capabilities include:
-
 | Framework | Potential workflow capabilities |
 |---|---|
 | React | React project navigation and development tasks |
@@ -728,13 +726,15 @@ The implementation must support:
 
 Command construction must not rely on blindly concatenating untrusted path or argument strings.
 
-Windows-specific behavior must be validated on an actual Windows environment.
+Windows-specific behavior must be validated in an actual Windows environment.
 
 ### 8.3 Cross-platform behavior
 
 The workflow should preserve the same logical behavior across supported platforms.
 
 Platform-specific differences should be isolated in command construction and process execution rather than duplicated throughout the project workflow.
+
+Cross-platform compatibility must be established through platform-specific validation rather than assumed from shared command logic.
 
 ## 9. Dependency and plugin policy
 
@@ -758,7 +758,7 @@ The following rules apply:
 6. Do not download package managers automatically.
 7. Do not introduce Mason.
 8. Do not introduce duplicate framework-specific language servers.
-9. Keep language-pack activation explicit.
+9. Allow the existing language registry to discover and initialize root-level language packs.
 10. Keep plugin loading eager until the planned lazy-loading stage.
 
 Missing dependencies must produce actionable diagnostics rather than trigger automatic installation.
@@ -769,13 +769,13 @@ Debugging integration belongs to Stage 14.
 
 Stage 13 must not introduce a framework-specific debugger.
 
-Future debugging support should reuse the project's shared debugging architecture and should not create separate language infrastructure for Expo, React Native, or Next.js without a concrete technical requirement.
+Future debugging support should reuse the project's shared debugging architecture. Separate language infrastructure for Expo, React Native, or Next.js should be considered only when a concrete technical requirement justifies it.
 
 The framework context established by this integration may inform future debugging workflows.
 
 ## 11. Architectural boundaries
 
-The following ownership boundaries should remain explicit.
+The following ownership boundaries must remain explicit.
 
 | Responsibility | Owner |
 |---|---|
@@ -801,7 +801,7 @@ The current integration does not aim to:
 - Determine whether a package is an application or a library.
 - Detect every JavaScript framework.
 - Infer frameworks from directory names.
-- Classify a framework using sibling package dependencies.
+- Classify a framework using sibling-package dependencies.
 - Generate framework commands when package scripts are missing.
 - Install project dependencies.
 - Install or download package managers.
@@ -823,8 +823,8 @@ Validate that existing JavaScript and TypeScript functionality remains unchanged
 
 | Test | Expected result |
 |---|---|
-| JavaScript language pack | Enabled through the language registry |
-| TypeScript language pack | Enabled through the language registry |
+| JavaScript language pack | Discovered and initialized by the language registry |
+| TypeScript language pack | Discovered and initialized by the language registry |
 | JavaScript formatter | Prettier |
 | JSX formatter | Prettier |
 | TypeScript formatter | Prettier |
@@ -872,11 +872,9 @@ Validate:
 - Conflicting package-manager declarations.
 - Missing executable.
 - No implicit Corepack downloads.
-- Supported npm, pnpm, Yarn, and Bun resolution.
+- npm, pnpm, Yarn, and Bun resolution.
 
 ### 12.5 Workflow tests
-
-Validate:
 
 | Test case | Expected behavior |
 |---|---|
@@ -935,13 +933,13 @@ The fixture should include:
 - A missing-script scenario.
 - A Windows path containing spaces.
 
-The test environment should not require framework dependencies to be installed for metadata detection tests.
+Framework metadata detection tests must not require framework dependencies to be installed.
 
-No automatic dependency installation or network access should be necessary.
+The test environment should not require automatic dependency installation or network access.
 
 ## 13. Implementation order
 
-Implementation should progress incrementally, preserving the existing Stage 13 architecture.
+Implementation should progress incrementally while preserving the existing Stage 13 architecture.
 
 | Order | Task | Objective |
 |---:|---|---|
@@ -950,7 +948,7 @@ Implementation should progress incrementally, preserving the existing Stage 13 a
 | 3 | Implement React Native project detection | Establish mobile project context |
 | 4 | Extend detection with Expo | Preserve Expo precedence |
 | 5 | Implement Next.js project detection | Support independent Next.js classification |
-| 6 | Validate combined framework detection | Support multiple frameworks in one package |
+| 6 | Validate combined framework detection | Support multiple classifications in one package |
 | 7 | Validate package and workspace resolution | Ensure monorepo isolation |
 | 8 | Implement deterministic package-manager resolution | Respect project configuration |
 | 9 | Validate project-script workflows | Execute existing scripts safely |
@@ -964,9 +962,9 @@ Each task should be tested before introducing additional responsibilities.
 
 | Area | Requirement |
 |---|---|
-| Minimum Neovim version | 0.12 |
+| Minimum Neovim version | 0.12.0 |
 | Plugin management | Native `vim.pack` |
-| Language-pack activation | Explicit registry |
+| Language-pack discovery | Existing language registry |
 | Language-server integration | Native `vim.lsp.config()` and `vim.lsp.enable()` |
 | Formatter resolution | Existing shared resolver |
 | Completion | Existing blink.cmp integration |
@@ -976,7 +974,7 @@ Each task should be tested before introducing additional responsibilities.
 | Lazy loading | Deferred until Stage 16 |
 | Debugging | Stage 14 |
 
-The existing language-pack registry remains authoritative.
+The existing language registry remains authoritative.
 
 The existing formatter resolution remains authoritative.
 
@@ -1020,14 +1018,16 @@ The integration is considered complete when the following conditions are satisfi
 - No automatic package installation occurs.
 - No implicit package-manager downloads occur.
 - No framework-specific language infrastructure is duplicated.
-- Language-pack activation remains explicit.
+- The existing language registry remains authoritative.
 - Existing configuration ownership boundaries are preserved.
-- Automated smoke tests pass.
+- Automated regression tests pass.
 - Interactive regression checks pass.
+
+Acceptance requires evidence from the relevant automated and interactive checks. An implementation decision or documented test plan alone does not establish completion.
 
 ## 16. Current implementation status
 
-The following status distinguishes existing implementation decisions from work that still requires validation.
+The following status distinguishes existing implementation from work that still requires validation.
 
 | Area | Status |
 |---|---|
@@ -1038,7 +1038,7 @@ The following status distinguishes existing implementation decisions from work t
 | Tree-sitter parser metadata | Implemented |
 | JavaScript workflow mappings | Implemented locally |
 | Framework detection rules | Defined |
-| Package-manager resolution | Implementation requires regression validation |
+| Package-manager resolution | Requires regression validation |
 | Workspace isolation | Requires regression validation |
 | Windows `.cmd` execution | Requires real Windows validation |
 | Standalone test workspace | Planned; creation paused |
@@ -1047,7 +1047,9 @@ The following status distinguishes existing implementation decisions from work t
 | Framework-specific debugging | Deferred to Stage 14 |
 | Lazy loading | Deferred to Stage 16 |
 
-The standalone test workspace is intentionally separate from the configuration repository. Its creation and validation are pending and must not be treated as completed.
+The standalone test workspace is intentionally separate from the configuration repository. Its creation and validation remain pending and must not be treated as completed.
+
+The documented framework rules describe the intended classification contract. They do not, by themselves, establish that the detector or every project workflow has passed implementation and regression testing.
 
 ## 17. Design principle
 
@@ -1061,6 +1063,6 @@ Framework detection identifies declared framework dependencies.
 
 Project workflows interact with the existing project configuration.
 
-These responsibilities should remain independent while sharing well-defined interfaces.
+These responsibilities remain independent while sharing well-defined interfaces.
 
 **Detect declared dependencies, preserve the evidence, resolve project context deterministically, and execute only the commands that the project explicitly provides.**

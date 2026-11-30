@@ -1,18 +1,20 @@
 # Configuring `tar` for Neovim on Windows
 
-This guide explains how to verify `tar`, make it available through `PATH`, and validate its integration with Neovim and `nvim-treesitter`.
+This guide explains how to verify `tar`, make it available to Neovim through `PATH`, and validate its integration with `nvim-treesitter`.
 
-The goal is to resolve a missing `tar` dependency without changing unrelated Neovim configuration or installing unnecessary tools.
+The goal is to resolve missing executable dependencies without changing unrelated Neovim configuration or installing unnecessary tools.
 
-## 1. Check whether `tar` is installed
+## 1. Verify that `tar` is installed
 
-Modern Windows installations commonly include `tar.exe`, based on the `bsdtar` implementation from libarchive. A common location is:
+Modern Windows installations commonly include `tar.exe`, based on the `bsdtar` implementation from libarchive.
+
+A common location is:
 
 ```text
 C:\Windows\System32\tar.exe
 ```
 
-Verify that the executable exists and that PowerShell can discover it:
+Check whether the executable exists and whether PowerShell can discover it:
 
 ```powershell
 $tarPath = Join-Path $env:WINDIR 'System32\tar.exe'
@@ -27,15 +29,15 @@ If `Test-Path` returns `True`, test the executable directly:
 & $tarPath --version
 ```
 
-To test archive listing, use an existing archive:
+To verify archive listing, use an existing archive:
 
 ```powershell
 tar -tf .\archive.tar.gz
 ```
 
-Replace the example filename with the path to a real archive. A successful listing confirms that `tar` can read that archive. This test is not required to verify executable availability.
+Replace the example filename with the path to a real archive. A successful listing confirms that `tar` can read that archive. This test is not necessary to establish executable availability.
 
-If `tar.exe` exists but PowerShell cannot find `tar`, continue to Section 2.
+If `tar.exe` exists but PowerShell cannot discover `tar`, continue to Section 2.
 
 If it does not exist at the expected location, check whether another usable copy is installed before proceeding to Section 3.
 
@@ -43,11 +45,15 @@ Reference: [Tar on Windows — Microsoft Learn](https://learn.microsoft.com/en-u
 
 ## 2. Make `tar` available through `PATH`
 
-Neovim inherits its environment from the process that launches it. If the directory containing `tar.exe` is missing from Neovim's inherited `PATH`, Neovim may report that `tar` is unavailable even when the executable exists.
+Neovim inherits its environment from the process that launches it.
+
+If the directory containing `tar.exe` is missing from Neovim's inherited `PATH`, Neovim may report that `tar` is unavailable even when the executable exists.
 
 ### Option A: Temporarily update `PATH`
 
-Use this method first. It changes only the current PowerShell session.
+Test a temporary change before modifying the permanent Windows environment.
+
+This affects only the current PowerShell session:
 
 ```powershell
 $tarDir = Join-Path $env:WINDIR 'System32'
@@ -57,7 +63,7 @@ if (-not (Test-Path $tarPath)) {
     throw "tar.exe was not found at $tarPath"
 }
 
-if (-not (($env:PATH -split ';') -contains $tarDir)) {
+if (($env:PATH -split ';') -notcontains $tarDir) {
     $env:PATH = "$tarDir;$env:PATH"
 }
 
@@ -65,7 +71,7 @@ Get-Command tar -ErrorAction Stop
 tar --version
 ```
 
-If both commands succeed, launch Neovim from this same PowerShell session:
+If both commands succeed, launch Neovim from the same PowerShell session:
 
 ```powershell
 Set-Location 'C:\Users\Administrator\Desktop\nvim-config'
@@ -74,13 +80,17 @@ nvim
 
 Replace the repository path if your local checkout is elsewhere.
 
-Then verify executable lookup inside Neovim using Section 4.
+Inside Neovim, verify executable lookup using Section 4.
 
-**If this works, do not make a permanent environment change unless you need one.**
+**If this works, avoid making a permanent environment change unless you need one.**
 
-### Option B: Add the directory to your user `PATH` permanently
+### Option B: Add the directory to the user `PATH` permanently
 
-Use this option only if the executable exists and the temporary test confirms that the directory needs to be added.
+Use this option only when:
+
+- The executable exists.
+- The temporary test confirms that the directory needs to be added.
+- You want the executable available to newly launched applications.
 
 First, inspect the existing user `PATH`:
 
@@ -97,7 +107,7 @@ If the directory is absent, add it through Windows environment settings:
 5. Confirm the dialogs.
 6. Open a new terminal and restart Neovim.
 
-For the standard Windows location, the directory is:
+For the standard Windows installation, the directory is:
 
 ```text
 C:\Windows\System32
@@ -105,7 +115,7 @@ C:\Windows\System32
 
 Do not add a directory merely because it is conventional. Verify that it contains the executable.
 
-**Important:** Adding a directory to `PATH` does not install a missing executable. If `tar.exe` is absent, continue to Section 3.
+**Important:** Adding a directory to `PATH` does not install a missing executable.
 
 ## 3. Install `tar` only if it is missing
 
@@ -117,7 +127,9 @@ You can inspect packages available through Windows Package Manager:
 winget search tar
 ```
 
-Review the package name, publisher, and installation details before installing anything. You can also consult the documentation for a package manager already installed on your system, such as Scoop or Chocolatey.
+Review the package name, publisher, and installation details before installing anything.
+
+You can also consult the documentation for a package manager already installed on your system, such as Scoop or Chocolatey.
 
 Do not assume that a search result is an appropriate package or that every package provides an executable named `tar.exe`.
 
@@ -130,11 +142,11 @@ tar --version
 
 If PowerShell still cannot find the executable, locate its actual installation directory and follow Section 2.
 
-## 4. Verify `tar` from inside Neovim
+## 4. Verify `tar` inside Neovim
 
 Launch Neovim from the PowerShell session in which `tar` works.
 
-Run:
+Check executable availability:
 
 ```vim
 :echo executable('tar')
@@ -145,7 +157,7 @@ Interpret the result:
 - `1` — Neovim can resolve an executable named `tar`.
 - `0` — Neovim cannot resolve `tar` through its current executable lookup.
 
-To inspect the resolved executable path:
+Inspect the resolved executable path:
 
 ```vim
 :lua print(vim.fn.exepath("tar"))
@@ -153,15 +165,23 @@ To inspect the resolved executable path:
 
 An empty result means Neovim did not resolve the executable.
 
-If PowerShell can find `tar` but Neovim cannot, check that Neovim was launched from the updated terminal rather than an older terminal, shortcut, or GUI process with a different inherited environment.
+If PowerShell can find `tar` but Neovim cannot, check whether Neovim was launched from an updated terminal. An older terminal, desktop shortcut, or GUI process may have inherited a different environment.
 
 Do not proceed to parser troubleshooting until executable lookup succeeds.
 
 ## 5. Validate `nvim-treesitter`
 
-The current `nvim-treesitter` setup has prerequisites beyond `tar`. These include a compatible Neovim version, download and extraction tools, the Tree-sitter CLI, and a compatible C compiler.
+The current `nvim-treesitter` setup has prerequisites beyond `tar`.
 
-Check the plugin's health report:
+Depending on the parser and installation environment, these include:
+
+- A compatible Neovim version.
+- Download and extraction tools.
+- The Tree-sitter CLI.
+- A compatible C compiler and build toolchain.
+- Network access to the required parser sources.
+
+Start by checking the plugin's health report:
 
 ```vim
 :checkhealth nvim-treesitter
@@ -180,27 +200,34 @@ A result of `1` confirms that Neovim can resolve the named executable. It does n
 
 ### Windows `tar` discovery in Stage 08
 
-The Stage 08 module includes a Windows-only fallback for the built-in Windows `tar.exe`. It runs only when Neovim cannot already resolve `tar`:
+The Stage 08 module includes a Windows-only fallback for the built-in Windows `tar.exe`.
+
+It runs only when Neovim cannot already resolve `tar`:
 
 ```lua
 -- On Windows, expose the built-in tar when it is missing from PATH.
 if vim.fn.has("win32") == 1 and vim.fn.executable("tar") == 0 then
-  local windir = vim.env.WINDIR
+    local windir = vim.env.WINDIR
 
-  if windir and windir ~= "" then
-    local tar = vim.fs.joinpath(windir, "System32", "tar.exe")
+    if windir and windir ~= "" then
+        local tar = vim.fs.joinpath(windir, "System32", "tar.exe")
 
-    if vim.fn.executable(tar) == 1 then
-      local dir = vim.fs.dirname(tar)
-      vim.env.PATH = dir .. ";" .. (vim.env.PATH or "")
+        if vim.fn.executable(tar) == 1 then
+            local dir = vim.fs.dirname(tar)
+            vim.env.PATH = dir .. ";" .. (vim.env.PATH or "")
+        end
     end
-  end
 end
 ```
 
-This resolves the Windows directory through `%WINDIR%` instead of hardcoding a particular installation path. If the executable exists at that location, the code prepends its directory to Neovim's process-level `PATH`.
+This implementation:
 
-It does not permanently change the Windows user or system `PATH`, install `tar`, or search arbitrary directories.
+- Resolves the Windows directory through `%WINDIR%` instead of hardcoding an installation path.
+- Checks whether `tar` is already available before applying the fallback.
+- Checks whether the built-in executable exists.
+- Prepends the executable's directory to Neovim's process-level `PATH` when available.
+
+It does not permanently modify the Windows user or system `PATH`, install `tar`, or search arbitrary directories.
 
 After restarting Neovim, verify the result:
 
@@ -220,23 +247,25 @@ If `tar` is installed elsewhere and is not already on `PATH`, this fallback will
 
 Parser compilation is a separate concern from `tar`.
 
-On Windows, a build may fail with an error such as `cl.exe` not found if the build process selects the Microsoft compiler but the required compiler environment is unavailable. Having GCC installed does not, by itself, guarantee that the build will select it.
+A build may fail with an error such as `cl.exe` not found if the build process selects the Microsoft compiler but the required compiler environment is unavailable.
 
-For this configuration, MinGW GCC was verified at the following executable location:
+Having GCC installed does not, by itself, guarantee that the build will select it.
 
-```text
-C:\Users\Administrator\AppData\Local\Microsoft\WinGet\Packages\BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe\mingw64\bin\gcc.exe
-```
+For this configuration, the Stage 08 Tree-sitter module sets `vim.env.CC` to the discovered `gcc` executable on Windows when `CC` is not already configured.
 
-The Stage 08 Tree-sitter module sets `vim.env.CC` to the discovered `gcc` path on Windows when `CC` is not already configured. This allows the parser build to use GCC without requiring a separate manual command every time Neovim starts.
+This allows parser compilation to use GCC without requiring a separate manual command each time Neovim starts.
 
-After restarting Neovim, verify compiler selection:
+Verify compiler selection:
 
 ```vim
 :lua print("CC=" .. tostring(vim.env.CC))
 ```
 
-The value should identify the GCC executable. If it is `nil` or points to an unexpected compiler, investigate compiler configuration separately.
+The value should identify the GCC executable.
+
+If it is `nil` or points to an unexpected compiler, investigate compiler discovery and configuration separately.
+
+The previously verified GCC installation was located under the user's WinGet package directory. That location is environment-specific and should not be hardcoded as a general requirement.
 
 ### Install and verify the Python parser
 
@@ -246,7 +275,7 @@ Once the prerequisites pass, install the Python parser explicitly:
 :lua print(vim.inspect(require("nvim-treesitter").install({"python"}):wait(300000)))
 ```
 
-This waits up to five minutes and prints the returned result. A result of `true` indicates that the installation completed successfully. Inspect any preceding messages for download, extraction, or compilation errors.
+This waits up to five minutes and prints the returned result. A result of `true` indicates that the installation completed successfully. Inspect preceding messages for download, extraction, or compilation errors.
 
 To force a fresh installation when troubleshooting an existing parser:
 
@@ -262,11 +291,13 @@ Verify that the parser file exists:
 :lua print(vim.fn.glob(vim.fn.stdpath("data") .. "/site/parser/*python*"))
 ```
 
-For this configuration, the expected result includes:
+For the Windows environment previously verified with this configuration, the expected result included:
 
 ```text
 C:\Users\Administrator\AppData\Local\nvim-data\site\parser\python.so
 ```
+
+The actual location depends on Neovim's runtime-data directory.
 
 The parser's presence confirms that a parser file was installed. To verify that Neovim can load the grammar, run:
 
@@ -286,32 +317,36 @@ The expected result is:
 highlighter active=true
 ```
 
-This check assumes the buffer's file type is `python` and the Stage 08 `FileType` autocmd is configured to call `vim.treesitter.start(event.buf)` for Python files.
+This check assumes that:
+
+- The current buffer has the `python` filetype.
+- The Python parser is installed and loadable.
+- The Stage 08 `FileType` autocmd calls `vim.treesitter.start(event.buf)` for Python files.
 
 For the plugin's supported setup and installation API, consult the [official nvim-treesitter README](https://github.com/nvim-treesitter/nvim-treesitter/blob/main/README.md).
 
-## 6. Troubleshooting checklist
+## 6. Troubleshooting
 
 | Symptom | Likely cause | Next action |
-| --- | --- | --- |
+|---|---|---|
 | `tar.exe` does not exist at the expected location | The executable is absent from that location. | Check for another usable copy or install a trusted package. |
 | PowerShell cannot find `tar` | The executable is missing or its directory is absent from `PATH`. | Check `Test-Path`, then inspect `Get-Command tar`. |
 | `:echo executable('tar')` returns `0` | Neovim cannot resolve `tar`. | Relaunch Neovim from the corrected terminal and inspect `vim.fn.exepath("tar")`. |
 | `:checkhealth nvim-treesitter` reports `tar` missing | The plugin cannot resolve the executable. | Fix executable lookup before retrying parser installation. |
 | Download or extraction fails | A download, network, or archive extraction problem may exist. | Inspect the actual error and verify `curl` and `tar`. |
 | Compilation fails with `cl.exe` not found | The build selected MSVC, but its compiler environment is unavailable. | Verify compiler selection and configure a compatible toolchain. |
-| Compilation fails despite GCC being installed | The build may be selecting a different compiler, or the toolchain may be incompatible. | Inspect `CC`, `vim.fn.exepath("gcc")`, and the actual build error. |
+| Compilation fails despite GCC being installed | The build may be selecting a different compiler or the toolchain may be incompatible. | Inspect `CC`, `vim.fn.exepath("gcc")`, and the actual build error. |
 | `tar` remains unavailable after the Stage 08 fallback | The built-in executable is absent, or `WINDIR` or the expected path is unavailable. | Check `%WINDIR%\System32\tar.exe` and configure the actual directory if needed. |
-| The parser file is missing | Parser installation may not have completed. | Inspect installation output and rerun installation after fixing the reported failure. |
-| The parser exists but highlighting is inactive | The grammar may not be loaded, the file type may be wrong, or the autocmd may not be active. | Inspect the grammar, file type, autocmd, and highlighter state. |
+| The parser file is missing | Parser installation may not have completed. | Inspect installation output and retry after fixing the reported failure. |
+| The parser exists but highlighting is inactive | The grammar may not be loaded, the filetype may be wrong, or the autocmd may not be active. | Inspect the grammar, filetype, autocmd, and highlighter state. |
 | A permanent `PATH` change appears ineffective | The running process inherited an older environment. | Open a new terminal and restart Neovim. |
 
 For additional diagnostics, consult the plugin's health report and its documented logging commands, including `:TSLog` where available.
 
-## Summary
+## 7. Summary
 
 1. Verify that `tar.exe` exists and runs.
-2. If needed, make its containing directory available through `PATH`, testing a temporary change first.
+2. If necessary, make its containing directory available through `PATH`, testing a temporary change first.
 3. The Stage 08 fallback checks `%WINDIR%\System32\tar.exe` when Neovim cannot resolve `tar`. It only adjusts Neovim's process-level `PATH`.
 4. Install a trusted command-line archive utility only if no usable copy exists.
 5. Confirm that `:echo executable('tar')` returns `1` and `vim.fn.exepath("tar")` returns a path.

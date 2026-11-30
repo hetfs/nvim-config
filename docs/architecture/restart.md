@@ -1,43 +1,59 @@
----
-title: Restart and Session Workflow
-description: Documentation for Neovim restart, session resume, and last Ex command execution.
----
-
 # Restart and Session Workflow
 
-The `lua/config/restart.lua` module provides lightweight workflow helpers for restarting Neovim, resuming a session, and rerunning the last Ex command.
+## 1. Overview
 
-It follows the configuration's native-first architecture and keeps responsibilities separate:
+The `lua/config/restart.lua` module provides lightweight workflow helpers for restarting Neovim, resuming a saved session, and rerunning the most recent Ex command.
 
-- `lua/config/restart.lua` implements workflow functions.
-- `lua/config/keymaps.lua` owns all keybindings.
-- `mini.sessions` provides session restoration when configured.
+The implementation follows the configuration's native-first and modular architecture:
 
-The module does not implement its own keybinding system, session manager, or configuration reload mechanism.
+- `lua/config/restart.lua` implements the workflow functions.
+- `lua/config/keymaps.lua` owns all related keybindings.
+- Neovim provides native restart, command-history, notification, and confirmation APIs.
+- `mini.sessions` provides session restoration.
 
-## Design Principles
+The module does not implement a custom keybinding system, session manager, command-history store, or configuration reload mechanism.
 
-### Functions-only module
+## 2. Design Principles
 
-The module exposes functions through a Lua table. It does not register keymaps or create autocommands.
+### 2.1 Functions-only module
+
+The module exposes workflow functions through a Lua table.
+
+It does not:
+
+- Register keymaps.
+- Create autocommands.
+- Initialize a session manager.
+- Modify the configuration startup sequence.
 
 This keeps workflow implementation separate from user interaction and ensures that keybindings remain centralized in `lua/config/keymaps.lua`.
 
-### Native Neovim functionality
+### 2.2 Native Neovim functionality
 
-The module uses Neovim's built-in APIs wherever possible:
+The module uses Neovim's built-in APIs wherever possible.
 
 | Operation | Implementation |
 |---|---|
 | Restart | Native `:restart` command |
 | Resume session | `mini.sessions` |
-| Rerun command | Ex command history and `vim.cmd()` |
+| Retrieve last command | `vim.fn.histget()` |
+| Execute command | `vim.cmd()` |
 | Notifications | `vim.notify()` |
 | Confirmation | `vim.ui.select()` |
 
 No additional plugin is introduced for these operations.
 
-## Module Location
+### 2.3 Explicit user interaction
+
+Operations that can significantly change editor state should remain predictable.
+
+- Restart delegates to Neovim's native restart behavior.
+- Session restoration delegates to `mini.sessions`.
+- Rerunning an Ex command requires explicit confirmation.
+
+The module should not silently execute a previous command or introduce a separate configuration-reload mechanism.
+
+## 3. Module Location
 
 ```text
 lua/
@@ -46,11 +62,15 @@ lua/
     └── restart.lua
 ```
 
-The module is loaded from the centralized keymap configuration.
+The restart module is loaded by the centralized keymap configuration.
 
-## Public API
+No separate startup module or additional `init.lua` entry is required.
 
-### `restart()`
+## 4. Public API
+
+The module exposes three functions.
+
+### 4.1 `restart()`
 
 Restarts the current Neovim instance using the native `:restart` command.
 
@@ -58,71 +78,80 @@ Restarts the current Neovim instance using the native `:restart` command.
 require("config.restart").restart()
 ```
 
-The command delegates restart behavior to Neovim instead of implementing a custom shutdown and startup sequence.
+The function delegates restart behavior to Neovim instead of implementing a custom shutdown and startup sequence.
 
-If the command raises an error, the module reports it through `vim.notify()`.
+If command execution raises an error, the module reports it through `vim.notify()`.
 
-Modified buffers remain subject to Neovim's normal write-protection behavior.
+Modified buffers remain subject to Neovim's normal restart and write-protection behavior. The helper does not implement its own buffer-saving policy.
 
-### `resume()`
+### 4.2 `resume()`
 
-Restores a session through `mini.sessions`.
+Restores a saved session through `mini.sessions`.
 
 ```lua
 require("config.restart").resume()
 ```
 
-The function loads `mini.sessions` when needed and calls its `read()` function.
+The function loads `mini.sessions` when needed and invokes its `read()` function.
 
-If the module is unavailable or session restoration raises an error, the user receives an error notification.
+If the module cannot be loaded or session restoration raises an error, the user receives an error notification.
 
-Session restoration depends on the installed `mini.sessions` configuration and its available session files.
+Session restoration depends on:
 
-### `rerun_last_command()`
+- `mini.sessions` being installed.
+- Its configuration being available.
+- A suitable session file being present.
+- The session being readable by the installed implementation.
 
-Retrieves the most recent Ex command from Neovim's command history and asks the user to confirm execution.
+The helper delegates session semantics to `mini.sessions`; it does not implement its own session discovery or restoration logic.
+
+### 4.3 `rerun_last_command()`
+
+Retrieves the most recent Ex command from Neovim's command history and asks the user to confirm its execution.
 
 ```lua
 require("config.restart").rerun_last_command()
 ```
 
-The implementation uses:
+The command is retrieved using:
 
 ```lua
 local command = vim.fn.histget(":", -1)
 ```
 
-The confirmation dialog provides two choices:
+The confirmation dialog presents two choices:
 
 - **Run:** Execute the retrieved command.
 - **Cancel:** Exit without executing it.
 
-The command is executed using:
+The selected command is executed using:
 
 ```lua
 vim.cmd(command)
 ```
 
-If no previous Ex command exists, the module displays a warning.
+If no previous Ex command is available, the module displays a warning notification.
 
-The confirmation step helps prevent accidental execution of commands that modify files, buffers, or the editor state.
+The confirmation step reduces accidental execution of commands that may modify buffers, files, or editor state.
 
-## Keybindings
+Command execution remains subject to Neovim's normal command semantics and permissions.
 
-All keybindings are registered in `lua/config/keymaps.lua`.
+## 5. Keybindings
+
+All restart workflow keybindings are registered in `lua/config/keymaps.lua`.
 
 | Mapping | Action | Description |
 |---|---|---|
 | `<leader>R` | Keymap group | Restart workflow |
 | `<leader>Rr` | `restart()` | Restart Neovim |
-| `<leader>Rs` | `resume()` | Resume session |
-| `<leader>Rl` | `rerun_last_command()` | Rerun last Ex command |
+| `<leader>Rs` | `resume()` | Resume a saved session |
+| `<leader>Rl` | `rerun_last_command()` | Rerun the last Ex command |
 
-The `<leader>R` mapping is registered as `<Nop>` to establish the which-key group.
+The `<leader>R` mapping is registered as `<Nop>` to establish a which-key group.
 
-The mappings use uppercase `R` to avoid conflicts with existing lowercase `<leader>r*` mappings.
+Uppercase `R` keeps these mappings separate from the existing lowercase `<leader>r*` mappings.
 
-## Integration
+### 5.1 Keymap integration
 
 Add the following section to `lua/config/keymaps.lua` before its final `return M` statement:
 
@@ -150,33 +179,45 @@ map("n", "<leader>Rl", restart.rerun_last_command, {
 })
 ```
 
-This assumes `map` is the existing local reference to `vim.keymap.set`. Otherwise, use `vim.keymap.set` directly.
+This example assumes `map` is the existing local reference to `vim.keymap.set`.
 
-No additional changes to `init.lua` are required.
+If that helper is not available in the relevant scope, use `vim.keymap.set` directly.
 
-## Error Handling
+The keymap module remains the only owner of these mappings.
 
-The module uses protected calls with `pcall()` around operations that can fail.
+## 6. Error Handling
+
+Operations that can fail should use protected calls where appropriate.
 
 | Operation | Failure condition | Expected behavior |
 |---|---|---|
-| Restart | Native restart command fails | Error notification |
-| Resume | `mini.sessions` cannot load | Error notification |
+| Restart | Native restart command raises an error | Error notification |
+| Resume | `mini.sessions` cannot be loaded | Error notification |
 | Resume | Session restoration raises an error | Error notification |
 | Rerun | No previous Ex command exists | Warning notification |
-| Rerun | Command execution fails | Error notification |
+| Rerun | Command execution raises an error | Error notification |
 
 Notifications use the `Restart` title to identify their source.
 
-## Validation
+Errors should be reported without silently swallowing failures or attempting unrelated recovery operations.
 
-Run the following commands inside Neovim to verify that the module exposes its expected functions:
+## 7. Validation
+
+Validation covers module loading, exported functions, keymap registration, and interactive behavior.
+
+### 7.1 Module validation
+
+Run the following command inside Neovim:
 
 ```vim
 :lua local m = require("config.restart"); assert(type(m.restart) == "function"); assert(type(m.resume) == "function"); assert(type(m.rerun_last_command) == "function")
 ```
 
-Verify the keybindings:
+The command verifies that the module loads and exposes its expected public API.
+
+### 7.2 Keymap validation
+
+Inspect the registered mappings:
 
 ```vim
 :verbose nmap <leader>R
@@ -185,20 +226,26 @@ Verify the keybindings:
 :verbose nmap <leader>Rl
 ```
 
-### Functional tests
+Confirm that each mapping is registered by the centralized keymap configuration.
+
+### 7.3 Functional validation
 
 | Test | Procedure | Expected result |
 |---|---|---|
-| Restart | Press `<leader>Rr` | Neovim restarts |
-| Restart with modifications | Modify a buffer and restart | Normal write protection applies |
-| Resume | Press `<leader>Rs` with a saved session | Session restoration is attempted |
+| Restart | Press `<leader>Rr` | Neovim performs a native restart |
+| Restart with modified buffer | Modify a buffer and restart | Normal Neovim write-protection behavior applies |
+| Resume | Press `<leader>Rs` with a saved session | `mini.sessions` attempts session restoration |
 | Resume without a session | Press `<leader>Rs` without a saved session | Behavior follows the installed `mini.sessions` implementation |
-| Rerun | Execute `:pwd`, then press `<leader>Rl` | Confirmation appears and `:pwd` runs when selected |
-| Cancel rerun | Select Cancel | Previous command is not executed |
+| Rerun | Execute `:pwd`, then press `<leader>Rl` | Confirmation appears; selecting Run executes `:pwd` |
+| Cancel rerun | Select Cancel | The previous command is not executed |
+| Empty command history | Invoke the function without a previous Ex command | Warning notification appears |
+| Invalid command | Confirm execution of an invalid Ex command | Error notification appears |
 
-## Scope and Limitations
+Automated module checks do not replace interactive verification of restart, session restoration, or command confirmation.
 
-This module intentionally has a narrow scope.
+## 8. Scope and Limitations
+
+The module intentionally has a narrow scope.
 
 It does not:
 
@@ -206,23 +253,46 @@ It does not:
 - Clear `package.loaded` or reload already-loaded Lua modules.
 - Replace `mini.sessions` with a custom session manager.
 - Maintain a separate command history.
-- Automatically execute the last Ex command without confirmation.
+- Execute the last Ex command without confirmation.
 - Register keybindings outside `lua/config/keymaps.lua`.
+- Implement custom buffer-saving or restart recovery behavior.
 
-A configuration restart should use Neovim's native restart functionality rather than a partial reload that may leave previously loaded modules and autocommands in an inconsistent state.
+A complete configuration restart should use Neovim's native restart functionality.
 
-## Compatibility
+A partial reload that sources `init.lua` or selectively clears loaded modules may leave existing modules, autocmds, and plugin state inconsistent.
 
-The module targets Neovim 0.12 or later because it uses the native `:restart` command.
+## 9. Compatibility and Dependencies
 
-Session restoration also requires `mini.sessions` to be installed and configured.
+The module targets Neovim 0.12.0 or later because it uses the native `:restart` command.
 
-## Summary
+Session restoration additionally requires `mini.sessions` to be installed and configured.
+
+The restart and command-history helpers rely on Neovim's native APIs and do not introduce additional plugin dependencies.
+
+## 10. Architectural Direction
+
+The restart workflow follows three responsibility boundaries:
+
+**Workflow implementation**
+
+`lua/config/restart.lua` exposes focused functions for restart, session restoration, and command execution.
+
+**User interaction**
+
+`lua/config/keymaps.lua` owns all related keybindings.
+
+**Underlying functionality**
+
+Neovim provides native restart and command-history functionality, while `mini.sessions` provides session restoration.
+
+This separation prevents workflow helpers from becoming another configuration loader, keymap manager, or session-management implementation.
+
+## 11. Summary
 
 `lua/config/restart.lua` provides three focused workflow operations:
 
-1. Restart Neovim.
-2. Resume a saved session.
-3. Rerun the last Ex command with confirmation.
+1. Restart Neovim through its native `:restart` command.
+2. Resume a saved session through `mini.sessions`.
+3. Rerun the last Ex command after explicit confirmation.
 
-The implementation preserves the project's modular architecture, keeps keybindings centralized, and relies on native Neovim functionality wherever possible.
+The implementation preserves the project's modular architecture, centralizes keybindings, delegates session management to the existing integration, and relies on native Neovim functionality wherever possible.

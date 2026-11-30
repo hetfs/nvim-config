@@ -1,42 +1,75 @@
 # Plugin Policy
 
-The project follows a **native-first, selective-plugin approach**. Plugins extend Neovim's capabilities where they provide meaningful functionality, but they are not introduced simply because they are popular, widely used, or included in other Neovim distributions.
+## Purpose
+
+This document defines the principles, evaluation criteria, lifecycle rules, and validation requirements governing plugin selection and integration in `nvim-config`.
+
+The project follows a **native-first, selective-plugin approach**. Neovim's built-in capabilities take priority. Plugins are introduced only when they provide meaningful functionality that cannot be adequately achieved through native APIs, existing configuration modules, or already accepted integrations.
 
 Every plugin must have a clear purpose, demonstrate architectural value, and justify the maintenance and dependency costs it introduces.
 
-The objective is to maintain a focused, reliable, and modular configuration that makes effective use of Neovim's built-in capabilities without unnecessary plugin dependencies.
+The objective is to maintain a focused, reliable, and modular configuration without unnecessary plugin dependencies or overlapping functionality.
 
-## Core Principles
+This policy governs:
+
+- Plugin evaluation, admission, and rejection.
+- Plugin installation, activation, and configuration.
+- Architectural ownership and module boundaries.
+- Dependency and compatibility requirements.
+- Loading and initialization decisions.
+- Testing and behavioral acceptance.
+- Plugin replacement, retirement, and documentation.
+
+> **Approval is not installation. Installation is not activation. Activation is not behavioral acceptance.**
+
+These are separate decisions and must be evaluated independently.
+
+## 1. Core Principles
 
 Plugin decisions follow these principles:
 
 - **Native-first:** Prefer Neovim's built-in APIs and functionality whenever they adequately satisfy the requirement.
-- **Purpose-driven selection:** Every plugin must address a clearly identified requirement or provide a meaningful improvement.
-- **Architectural consistency:** Plugin integration must respect the project's module boundaries, initialization flow, and configuration conventions.
-- **Minimal dependencies:** Avoid plugins that introduce unnecessary dependencies, external executables, or overlapping functionality.
+- **Purpose-driven selection:** Every plugin must address a concrete requirement or provide a meaningful improvement.
+- **Architectural consistency:** Integrations must respect established module boundaries, initialization responsibilities, and configuration conventions.
+- **Minimal dependencies:** Avoid unnecessary runtime dependencies, external executables, and overlapping functionality.
 - **Maintainability:** Prefer solutions that are understandable, replaceable, and practical to maintain.
-- **Explicit integration:** Plugin installation, module activation, and feature configuration are separate decisions and must be handled deliberately.
-- **Evidence-based decisions:** Plugin admission, replacement, and retirement should be supported by technical evaluation rather than popularity or personal preference.
+- **Explicit integration:** Plugin installation, module activation, and feature configuration must be handled deliberately.
+- **Predictable initialization:** Plugin setup must remain understandable, ordered, and compatible with the startup architecture.
+- **Evidence-based decisions:** Admission, replacement, and retirement must be supported by technical evaluation and appropriate testing.
 
-## Plugin Evaluation Criteria
+## 2. Plugin Evaluation Criteria
 
-Every plugin candidate should be evaluated against the following criteria before admission.
+Every plugin candidate must be evaluated before admission. Popularity, adoption by other distributions, or the availability of an attractive feature is not sufficient justification.
 
-### 1. Architectural Fit
+### 2.1 Architectural fit
 
-Determine whether the plugin belongs in the project's architecture and whether its functionality complements existing modules.
+Determine whether the plugin belongs in the project's architecture and complements existing functionality.
 
 Evaluate:
 
-- Whether it addresses a genuine configuration requirement.
+- Whether it addresses a genuine project requirement.
 - Whether it fits the existing module organization.
-- Whether it introduces responsibilities that belong in shared configuration or language-specific modules.
-- Whether it duplicates functionality already provided by another plugin or native Neovim APIs.
-- Whether its integration introduces unnecessary coupling or initialization complexity.
+- Whether its responsibilities belong in a shared configuration module, plugin module, or language-specific integration.
+- Whether it duplicates native functionality or an existing plugin.
+- Whether it introduces unnecessary coupling or initialization complexity.
+- Whether its integration can preserve established ownership boundaries.
 
-A plugin should not be accepted if its functionality cannot be integrated cleanly without compromising established architectural boundaries.
+A plugin should not be admitted when its functionality cannot be integrated cleanly without compromising the architecture.
 
-### 2. Configuration Complexity and Replaceability
+### 2.2 Necessity and native alternatives
+
+Evaluate alternatives in the following order:
+
+1. Neovim's built-in functionality and APIs.
+2. Existing shared configuration modules.
+3. Features already provided by accepted plugins.
+4. New plugins when existing alternatives are insufficient.
+
+A candidate must provide a meaningful advantage over available alternatives, such as improved functionality, usability, integration, or maintainability.
+
+Avoid introducing plugins that merely wrap native functionality without providing sufficient additional value.
+
+### 2.3 Configuration complexity and replaceability
 
 Evaluate the effort required to configure, maintain, troubleshoot, and eventually replace the plugin.
 
@@ -44,182 +77,281 @@ Consider:
 
 - Configuration complexity and the number of required options.
 - Integration with existing keymaps, commands, autocmds, and workflows.
-- Whether the plugin requires extensive customization or workarounds.
-- Whether its behavior can be isolated behind a small configuration module.
-- Whether its functionality can be replaced by native APIs or another suitable solution.
+- Whether extensive customization or workarounds are necessary.
+- Whether its behavior can be isolated behind a focused configuration module.
+- Whether it can be replaced by native APIs or another suitable solution.
+- Whether removing it would destabilize unrelated functionality.
 
-Prefer plugins that provide useful functionality without requiring disproportionate configuration or long-term maintenance.
+Prefer integrations that provide useful functionality without disproportionate configuration or long-term maintenance costs.
 
-### 3. Dependencies and External Executables
+### 2.4 Dependencies and external executables
 
-Identify all runtime, build-time, and optional dependencies introduced by the plugin.
+Identify all required, optional, runtime, and build-time dependencies.
 
 Consider:
 
-- Required Neovim version and API compatibility.
-- Lua or other runtime dependencies.
+- Minimum required Neovim version and API compatibility.
+- Lua and other runtime dependencies.
 - External executables and system libraries.
 - Platform-specific installation requirements.
-- Dependency installation and verification responsibilities.
-- Whether the dependency is already required by another project feature.
+- Dependency provisioning and verification responsibilities.
+- Whether another project feature already requires the dependency.
 
-External dependencies should be documented and integrated into the appropriate dependency provisioning workflow when necessary.
+External tools must be documented and integrated into the appropriate dependency provisioning workflow when necessary.
 
-Avoid introducing a plugin whose dependency requirements create unnecessary installation complexity or undermine reproducibility.
+Avoid introducing dependencies that create unnecessary installation complexity or undermine reproducibility.
 
-### 4. Maintenance and Compatibility
+Neovim startup must not silently install or update external executables.
+
+### 2.5 Maintenance and compatibility
 
 Evaluate the plugin's maintenance status and compatibility with the project's supported environment.
 
 Consider:
 
-- Whether the project is actively maintained.
-- Recent releases, development activity, and issue handling.
+- Upstream maintenance and development activity.
+- Releases, issue handling, and documented support.
 - Compatibility with the minimum supported Neovim version.
 - Compatibility with the Lua runtime and APIs used by the configuration.
 - Known stability issues, regressions, and breaking changes.
-- Whether the plugin depends on deprecated or unstable interfaces.
+- Dependencies on deprecated or unstable interfaces.
 
 A plugin's popularity is not evidence of compatibility or long-term reliability.
 
 Compatibility must be evaluated against the project's supported Neovim version, not merely the latest available release.
 
-### 5. Necessity and Native Alternatives
+**Minimum supported version: Neovim 0.12.0.**
 
-Determine whether the plugin provides functionality that the project genuinely needs.
-
-Evaluate alternatives in this order:
-
-1. Neovim's built-in functionality and APIs.
-2. Existing shared configuration modules.
-3. Existing accepted plugins.
-4. New plugins when the alternatives are insufficient.
-
-A plugin should provide a meaningful advantage over available alternatives, such as substantially better functionality, usability, integration, or maintainability.
-
-Avoid introducing plugins that simply wrap native functionality without providing sufficient additional value.
-
-### Plugin Admission
+## 3. Plugin Admission
 
 A plugin becomes an accepted project dependency only after its purpose, compatibility, architectural fit, and maintenance implications have been evaluated.
 
-Acceptance should establish:
+Admission must establish:
 
-- The functionality the plugin is responsible for.
-- Why native alternatives are insufficient.
+- The functionality and responsibility assigned to the plugin.
+- Why native alternatives and existing integrations are insufficient.
 - Its architectural location and integration boundaries.
 - Its required and optional dependencies.
 - Its compatibility with the minimum supported Neovim version.
-- Its configuration and activation requirements.
-- The relevant testing and behavioral acceptance criteria.
-- The roadmap stage assigned to its implementation or adoption.
+- Its installation, configuration, and activation requirements.
+- Its testing and behavioral acceptance criteria.
+- Its roadmap assignment, where applicable.
+- Its official upstream repository and maintenance considerations.
 
-An accepted plugin is not automatically an immediately activated feature.
+Admission establishes architectural approval. It does not automatically authorize immediate activation or establish that implementation and behavioral acceptance are complete.
 
-Plugin admission, installation, module activation, and feature configuration are distinct decisions. Each must be handled according to the project's architecture and roadmap.
+### 3.1 Admission decisions
 
-### Plugin Management
+Use the following distinctions when recording plugin decisions:
+
+| Decision | Meaning |
+|---|---|
+| Accepted | Approved for a defined project purpose and architectural role. |
+| Candidate | Under evaluation; not approved for installation. |
+| Deferred | Deliberately postponed pending a later stage or additional evidence. |
+| Rejected | Evaluated and not selected for the current architecture. |
+| Retired | Previously accepted but removed from the active architecture. |
+
+These decisions should be reflected in the plugin inventory and roadmap where applicable.
+
+## 4. Plugin Management
 
 The project uses Neovim's native `vim.pack` API for plugin management.
 
-Do not introduce an additional plugin manager as an alternative installation or orchestration mechanism.
+The following rules apply:
 
-Plugin specifications and their configuration belong in `lua/plugins/`, following the existing naming and module organization.
+- Do not introduce `lazy.nvim` or another plugin manager as an alternative installation or orchestration mechanism.
+- Keep plugin specifications and configuration within `lua/plugins/`.
+- Follow the repository's existing naming and module organization.
+- Keep plugin setup explicit and predictable.
+- Avoid duplicate specifications for shared upstream repositories.
+- Prefer native `vim.pack` functionality over unnecessary plugin-management abstractions.
+- Verify plugin-management behavior against the minimum supported Neovim version.
 
-Plugin management should remain explicit and consistent with the supported Neovim version.
+Plugin ownership must remain clear. A plugin module should declare and configure its integration without duplicating shared initialization or dependency declarations unnecessarily.
 
-Avoid unnecessary abstractions that duplicate functionality already provided by `vim.pack` or make plugin ownership difficult to understand.
+## 5. Installation, Activation, and Configuration
 
-### Installation, Activation, and Configuration
+Plugin installation, module activation, and feature configuration are separate concerns.
 
-Plugin installation, module activation, and feature configuration must remain separate concerns.
-
-- **Installation:** Determines whether a plugin is available in the local Neovim environment.
-- **Module activation:** Determines whether the plugin's configuration module is loaded and integrated into the configuration.
-- **Feature configuration:** Determines how the plugin behaves, including its options, commands, keymaps, events, and integrations.
+| Concern | Responsibility |
+|---|---|
+| Installation | Determines whether the plugin is available in the local Neovim environment. |
+| Module activation | Determines whether the plugin's configuration module is loaded by the startup configuration or an explicit conditional path. |
+| Feature configuration | Determines how the plugin behaves, including options, commands, keymaps, events, and integrations. |
 
 The presence of an installed plugin does not imply that its configuration is active.
 
-Likewise, successfully loading a plugin specification does not establish that its functionality is configured correctly or works as expected.
+Likewise, loading a configuration module does not prove that the plugin initializes correctly or that its functionality works.
 
 This separation makes plugin behavior easier to reason about, test, troubleshoot, and maintain.
 
-### Loading and Lazy-Loading Policy
+### 5.1 Conditional integrations
 
-Plugin loading behavior must remain compatible with the project's initialization architecture and minimum supported Neovim version.
+Optional integrations may be controlled through explicit configuration conditions.
 
-Lazy-loading is deferred to its assigned roadmap stage. It should not be introduced prematurely or treated as an automatic optimization for every plugin.
+For example, optional AI providers can be independently enabled through the project's AI configuration rather than being coupled to language-pack activation.
 
-Before adopting lazy-loading:
+Conditional initialization must:
 
-- Verify that the required APIs are available in the minimum supported Neovim version.
+- Have an explicit activation condition.
+- Avoid initializing disabled integrations.
+- Handle unavailable optional dependencies appropriately.
+- Report relevant initialization failures clearly.
+- Preserve the availability of unrelated core functionality.
+
+Do not describe a conditional integration as unconditionally loaded.
+
+## 6. Loading and Lazy-Loading Policy
+
+Plugin loading must remain compatible with the project's initialization architecture and minimum supported Neovim version.
+
+The project retains eager plugin loading through Stage 15. Lazy loading is deferred to its assigned roadmap stage and must not be introduced prematurely as an assumed optimization.
+
+Before adopting lazy loading:
+
+- Establish a validated eager-loading baseline.
+- Measure startup performance to identify meaningful opportunities.
+- Verify required APIs against the minimum supported Neovim version.
 - Evaluate plugin dependencies and initialization order.
 - Identify commands, keymaps, events, and modules that must trigger loading.
 - Check interactions between plugins and shared configuration.
-- Verify that startup and deferred loading behave correctly.
-- Test actual user workflows to identify missing triggers or initialization failures.
+- Test startup and deferred initialization.
+- Verify actual user workflows for missing triggers or initialization failures.
 
-Lazy-loading should be introduced only when its behavior can be validated reliably.
+Lazy loading should be introduced only when its behavior can be validated reliably.
 
-Do not sacrifice predictable initialization or feature availability for startup-time improvements that have not been demonstrated.
+Do not sacrifice predictable initialization or feature availability for startup improvements that have not been demonstrated.
 
-### Plugin Configuration Guidelines
+## 7. Plugin Configuration Guidelines
 
-Plugin configuration should follow the project's existing conventions.
+Plugin configuration must follow the project's existing conventions.
 
-- Keep each plugin's configuration focused on its responsibility.
+- Keep each plugin module focused on its assigned responsibility.
 - Avoid mixing unrelated plugin configurations.
-- Keep shared functionality outside individual plugin modules when appropriate.
+- Keep shared behavior in appropriate shared configuration modules.
 - Use native Neovim APIs for integration where practical.
 - Avoid unnecessary global state and hidden initialization side effects.
-- Document non-obvious configuration decisions.
+- Document non-obvious configuration and compatibility decisions.
 - Handle optional dependencies and unavailable executables appropriately.
-- Avoid configuring features that the project does not use.
+- Avoid configuring features the project does not use.
 - Ensure keymaps, commands, and autocmds do not conflict with existing functionality.
+- Preserve explicit initialization order where integrations depend on one another.
 
-When multiple plugins cooperate to provide a feature, their responsibilities and initialization requirements should remain clear.
+When multiple plugins cooperate to provide a feature, their responsibilities and initialization requirements must remain clear.
 
-### Testing and Behavioral Acceptance
+### 7.1 Shared repositories and dependencies
 
-Plugin integration must be tested at the appropriate level.
+Some upstream repositories provide multiple independent modules or shared dependencies.
 
-Validation may include:
+For example, multiple Mini modules may use the same `mini.nvim` repository. Install the repository once and configure individual modules independently.
+
+The same principle applies to shared dependencies such as `plenary.nvim` and `nvim-nio`.
+
+Do not create duplicate plugin specifications for the same upstream repository simply to support additional integrations.
+
+Each module or dependency must retain a clear ownership and configuration boundary.
+
+### 7.2 Keymap ownership
+
+Keymaps are part of the integration architecture.
+
+- Shared mappings belong in `lua/config/keymaps.lua`.
+- Language-specific mappings belong in the corresponding language modules.
+- Buffer-local mappings should be used when functionality depends on an attached buffer or language server.
+- Plugin-specific mappings must not silently replace established workflows.
+- Existing leader-key namespaces should be preserved.
+- Plugin-provided default mappings must be explicitly retained, disabled, or replaced.
+
+Inspect mappings with `:verbose nmap` or `:verbose xmap` when investigating ownership or collisions.
+
+A registered mapping does not establish that its associated operation works.
+
+## 8. External Dependencies
+
+External executables are managed separately from Neovim plugins.
+
+Examples include:
+
+- Language servers.
+- Formatters and linters.
+- Debug adapters.
+- Compilers and build tools.
+- Git utilities.
+- Shell utilities.
+- Documentation and rendering tools.
+- AI model servers and related services.
+
+Their installation, verification, and platform-specific requirements belong in the dependency documentation and corresponding installation workflows.
+
+The project does not use Mason as its default external-tool installation mechanism.
+
+Plugin configuration may detect or use an external executable, but it must not silently provision system dependencies during Neovim startup.
+
+Optional external services must also remain optional to the core editing environment.
+
+## 9. Testing and Behavioral Acceptance
+
+Plugin integration must be validated at the appropriate level. Validation should cover the actual functionality expected from the integration rather than stopping at installation or module loading.
+
+Depending on the plugin, checks may include:
 
 - Plugin installation and availability.
 - Configuration module loading.
 - Dependency availability.
 - API and version compatibility.
+- Plugin health checks.
 - Keymap and command registration.
 - Event and initialization behavior.
 - Integration with related plugins and language modules.
-- Actual interactive functionality.
+- Interactive functionality.
+- Regression testing.
 
 These checks establish different levels of confidence and must not be treated as interchangeable.
 
 For example:
 
-- A plugin being installed does not prove that its configuration loads.
-- A configuration module loading successfully does not prove that the plugin initializes correctly.
-- A keymap being registered does not prove that its action works.
-- A plugin command being available does not prove that the associated workflow completes successfully.
+- An installed plugin does not prove that its configuration loads.
+- A configuration module loading successfully does not prove that plugin initialization succeeds.
+- A registered keymap does not prove that its action works.
+- An available command does not prove that the associated workflow completes successfully.
+- A successful smoke test does not necessarily establish interactive acceptance.
 
 Behavioral acceptance requires testing the actual functionality in Neovim.
 
 Where a plugin supports multiple workflows, test the workflows relevant to the project's intended usage.
 
-### Roadmap Integration
+### 9.1 Evidence and acceptance
 
-Accepted plugins may be deferred to their assigned roadmap stages.
+Acceptance claims must be supported by appropriate evidence.
 
-Admission does not mean that implementation, configuration, or behavioral acceptance is complete.
+| Evidence | What it establishes |
+|---|---|
+| Plugin specification | The repository declares the plugin. |
+| Configuration module | Plugin configuration exists. |
+| Startup reference | The module is requested by the startup configuration. |
+| Successful startup | The tested startup path completes successfully. |
+| Health check | Applicable plugin health checks pass. |
+| Mapping or command inspection | Expected interfaces are registered. |
+| Behavioral test | The intended functionality works in actual use. |
+| Regression test | Existing workflows remain intact. |
+| Stage acceptance | The applicable roadmap criteria are satisfied. |
 
-A plugin assigned to a future stage should remain documented as planned or accepted for future integration rather than being presented as an active, fully implemented feature.
+Implementation status, runtime activation, and behavioral acceptance must be recorded separately.
+
+## 10. Roadmap Integration
+
+Plugin admission and implementation must remain aligned with `docs/architecture/roadmap.md`.
+
+An accepted plugin may be deferred to its assigned roadmap stage. Admission does not mean that implementation, configuration, or behavioral acceptance is complete.
+
+A plugin assigned to a future stage must be documented as planned or accepted for future integration rather than presented as an active, fully implemented feature.
 
 Roadmap completion must reflect the applicable implementation and behavioral acceptance requirements.
 
-Changes to plugin scope, dependencies, or integration strategy should be reflected in the roadmap and relevant architectural documentation.
+Changes to plugin scope, dependencies, or integration strategy must be reflected in the roadmap and relevant architectural documentation.
 
-### Plugin Retirement and Replacement
+## 11. Plugin Retirement and Replacement
 
 Plugins are not permanent dependencies.
 
@@ -230,45 +362,76 @@ Reasons may include:
 - Neovim introduces equivalent or better native functionality.
 - The plugin becomes unmaintained or incompatible.
 - Its dependency requirements become unreasonable.
-- Its functionality is duplicated by another accepted plugin.
+- Its functionality is duplicated by another accepted integration.
 - Its configuration becomes disproportionately complex.
 - A simpler or more reliable implementation becomes available.
-- The plugin no longer serves an active project requirement.
+- It no longer serves an active project requirement.
 
 Before retiring or replacing a plugin:
 
-1. Identify the functionality currently provided by it.
+1. Identify the functionality it currently provides.
 2. Evaluate native and existing project alternatives.
 3. Determine the impact on dependent modules and workflows.
 4. Plan the replacement or removal.
 5. Update plugin specifications and dependency provisioning as necessary.
-6. Update documentation and the plugin inventory.
+6. Update the plugin inventory and relevant documentation.
 7. Verify that affected functionality continues to work.
 8. Update roadmap status where applicable.
 
-Do not remove a plugin solely because a newer alternative exists. The replacement must demonstrate a meaningful improvement and preserve required functionality.
+Do not remove a plugin solely because a newer alternative exists. A replacement must demonstrate a meaningful improvement and preserve required functionality.
 
-### Documentation and Inventory
+## 12. Documentation and Inventory
 
-The plugin inventory should accurately represent the project's plugin decisions and implementation status.
+The plugin inventory is the authoritative reference for plugin selection, upstream repositories, architectural responsibilities, and implementation and activation status.
 
-Update `docs/architecture/plugin-inventory.md` when plugins are added, removed, replaced, or materially changed.
+Maintain `docs/architecture/plugin-inventory.md` whenever plugins are added, removed, replaced, disabled, or materially changed.
 
 Document relevant information, including:
 
 - Plugin purpose and responsibilities.
-- Architectural location.
-- Dependencies and external requirements.
-- Integration status.
+- Official upstream repository.
+- Architectural location and ownership.
+- Required and optional dependencies.
+- Installation and activation status.
+- Compatibility and maintenance considerations.
 - Roadmap assignment.
-- Important compatibility or maintenance considerations.
+- Testing and behavioral acceptance status.
 
-Keep the inventory consistent with the actual plugin specifications and configuration modules.
+Keep the inventory consistent with actual plugin specifications, configuration modules, startup references, and validation evidence.
 
-### Final Policy
+Relevant architectural and dependency documentation must also be updated when a plugin decision affects those areas.
 
-A plugin is accepted because it provides a justified architectural benefit, not because it is popular or convenient to install.
+Documentation must describe the actual repository state rather than planned or assumed behavior.
 
-The project prioritizes native Neovim capabilities, explicit integration, minimal dependencies, predictable initialization, and maintainable configuration.
+## 13. Policy Maintenance
 
-**Every plugin must justify its place in the configuration, and every integration must be validated against the project's supported environment and behavioral requirements.**
+Review this policy when:
+
+- The plugin-management strategy changes.
+- The minimum supported Neovim version changes.
+- The project's module organization changes.
+- Dependency provisioning responsibilities change.
+- Loading or initialization policy changes.
+- Plugin admission or retirement criteria need clarification.
+
+Review the plugin inventory separately whenever individual plugin decisions or implementation statuses change.
+
+This policy defines the rules for making and maintaining plugin decisions; the inventory records the resulting decisions and their current status.
+
+## 14. Final Policy
+
+The project admits plugins because they provide a justified architectural benefit, not because they are popular, convenient to install, or commonly included in other configurations.
+
+The preferred approach remains:
+
+- Native Neovim capabilities first.
+- Explicit plugin management through `vim.pack`.
+- Clear module ownership and responsibilities.
+- Minimal and justified dependencies.
+- Predictable initialization.
+- Independent language and plugin responsibilities.
+- Separate installation, activation, and configuration decisions.
+- Evidence-based admission, replacement, and retirement.
+- Behavioral verification before stage completion.
+
+**Every plugin must justify its place in the configuration. Every integration must have a clear owner. Every acceptance claim must be supported by evidence.**

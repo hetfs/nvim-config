@@ -2,91 +2,78 @@
 
 ## 1. Purpose
 
-This document defines the architecture, organization, activation model,
-and shared tooling strategy for web-language support in the Neovim
-configuration.
+This document describes the architecture, organization, shared tooling, and implementation status of web-language support in the Neovim configuration.
 
-The design follows the project's broader language-support architecture:
+The design follows the project's broader language-support principles:
 
-- Each language or technology has an independent language pack.
+- Language-specific configuration belongs in independent language packs.
 - Shared infrastructure is centralized.
-- Language-specific configuration belongs to the relevant pack.
+- Language packs declare their language-specific requirements and metadata.
 - External tools are installed independently of Neovim startup.
 - Native Neovim APIs are preferred.
-- Plugins and external tools are introduced only when they provide
-    necessary functionality.
+- Plugins and external tools are introduced only when they provide necessary functionality.
+- Optional integrations remain independent of unrelated language packs.
 
-The objective is to support web development without introducing a
-monolithic configuration module or coupling unrelated technologies.
+The objective is to provide web-development support without introducing a monolithic configuration module or unnecessary dependencies between technologies.
 
 ## 2. Architectural Principles
 
 ### 2.1 Independent language packs
 
-Each web technology must be independently discoverable and activatable.
+Each supported language or technology should have a clearly defined language pack.
+
+Where the registry and activation model permit independent activation, one pack should not require another merely because they share a language server, formatter, parser, or development tool.
 
 For example:
 
-- HTML can be enabled without CSS.
-- CSS can be enabled without HTML.
-- JavaScript can be enabled without TypeScript.
-- TypeScript can be enabled without JavaScript.
+- HTML and CSS have separate language-specific configurations.
+- JavaScript and TypeScript have separate language-specific configurations.
+- JavaScript and TypeScript can share vtsls without duplicating its server configuration.
 
-A language pack must not require another pack merely because both
-technologies share a language server, formatter, or development tool.
+Shared tooling must not create unnecessary dependencies between language packs.
 
 ### 2.2 Centralized shared infrastructure
 
-Shared infrastructure belongs outside individual language packs.
+Common functionality belongs in shared modules rather than being duplicated across language packs.
 
-Examples include:
+Relevant infrastructure includes:
 
-- Language Server Protocol configuration.
-- Formatter integration.
-- Diagnostics.
-- Tree-sitter installation and initialization.
-- Completion.
-- Snippet integration.
-- External-tool validation.
+- Native Language Server Protocol configuration and activation.
+- Formatter integration through Conform.
+- Tree-sitter parser installation and initialization.
+- Shared diagnostics and completion infrastructure.
+- External-tool availability checks.
 
-Language packs declare their requirements and provide language-specific
-configuration. Shared infrastructure handles the common implementation.
+Language packs provide technology-specific configuration and metadata. Shared infrastructure implements common behavior.
 
 ### 2.3 No monolithic web pack
 
-Do not introduce a central `web.lua` that initializes HTML, CSS,
-JavaScript, TypeScript, and other web technologies.
+Do not introduce a central `web.lua` module that combines HTML, CSS, JavaScript, TypeScript, and unrelated web technologies.
 
-Each technology must remain independently discoverable through the
-existing language-pack registry.
+Each technology should retain its own language-pack entry point and responsibilities.
+
+Shared integrations should be implemented separately when multiple packs use the same underlying tool.
 
 ### 2.4 Optional tooling remains optional
 
-Productivity tools must not become mandatory dependencies of unrelated
-language packs.
+Productivity integrations must not become mandatory dependencies of unrelated language packs.
 
-For example, Emmet must remain independently configurable rather than
-being automatically installed or activated by HTML and CSS.
+For example, Emmet is an independently configurable integration. Enabling HTML or CSS support must not automatically install or activate Emmet.
 
 ## 3. Directory Architecture
 
-The web-language architecture follows the existing root-level
-language-pack convention.
+The web-language implementation follows the project's root-level language-pack convention.
 
-``` text
+The following is a logical illustration of relevant modules, not a complete inventory of implemented files:
+
+```text
 lua/
 ├── langs/
 │   ├── init.lua
 │   ├── html.lua
 │   ├── css.lua
 │   ├── javascript.lua
-│   ├── typescript.lua
-│   │
-│   ├── vue.lua
-│   ├── svelte.lua
-│   ├── astro.lua
-│   ├── xml.lua
-│   └── svg.lua
+│   └── typescript.lua
 │
 ├── lsp/
 │   └── servers/
@@ -94,7 +81,6 @@ lua/
 │       └── emmet.lua
 │
 ├── config/
-│   ├── languages.lua
 │   └── format.lua
 │
 └── plugins/
@@ -102,65 +88,63 @@ lua/
     └── treesitter.lua
 ```
 
-The list includes both implemented and potential future packs. A file
-should only appear in the actual configuration when its implementation
-is introduced.
+Future technologies may introduce additional root-level language packs, such as Vue, Svelte, Astro, XML, and SVG.
 
-### Ownership
+These are extension possibilities, not claims that corresponding modules already exist.
+
+### 3.1 Component ownership
 
 | Component | Responsibility |
 |---|---|
-| `langs/*.lua` | Technology-specific configuration and metadata |
-| `langs/init.lua` | Pack discovery, activation, and metadata aggregation |
-| `lsp/servers/` | Shared language-server and optional productivity-tool integrations |
-| `config/languages.lua` | Pack activation, optional-tool activation, and formatting preferences |
-| `config/format.lua` | Shared Conform configuration |
-| `plugins/lsp.lua` | LSP-related plugin installation |
-| `plugins/treesitter.lua` | Shared parser installation and highlighting |
+| `lua/langs/*.lua` | Language-specific configuration and metadata |
+| `lua/langs/init.lua` | Language-pack discovery and initialization |
+| `lua/lsp/servers/` | Shared language-server integrations |
+| `lua/config/format.lua` | Shared formatter configuration |
+| `lua/plugins/lsp.lua` | LSP-related plugin configuration |
+| `lua/plugins/treesitter.lua` | Shared parser installation and highlighting |
 
-Submodules inside a language pack directory are not automatically
-discovered. The root-level pack remains the registry entry point.
+A shared integration should own common server configuration. Individual language packs should not duplicate that configuration.
+
+The registry's actual discovery and activation behavior is defined by its implementation. Directory examples must not be interpreted as evidence of optional subdirectory discovery or user-controlled activation features.
 
 ## 4. Core Web Language Packs
 
 ### 4.1 HTML
 
-**Pack:** `lua/langs/html.lua`
+**Language pack:** `lua/langs/html.lua`
 
-HTML owns:
+The HTML pack owns:
 
-- HTML language-server configuration.
+- HTML-specific language configuration.
 - HTML formatter metadata.
 - HTML Tree-sitter parser metadata.
-- HTML-specific language settings.
+- HTML-specific settings and requirements.
 
-Shared infrastructure handles server activation, formatting, and parser
-installation.
+Shared infrastructure handles LSP activation, formatting, and parser installation.
 
 Current implementation decisions:
 
-  Capability              Implementation
-  ----------------------- -------------------------------
-  Language server         `vscode-html-language-server`
-  LSP configuration       Native `vim.lsp.config()`
-  LSP activation          Native `vim.lsp.enable()`
-  Formatter               Prettier
-  Formatter integration   Conform
-  Tree-sitter parser      `html`
+| Capability | Implementation |
+|---|---|
+| Language server | `vscode-html-language-server` |
+| LSP configuration | Native `vim.lsp.config()` |
+| LSP activation | Native `vim.lsp.enable()` |
+| Formatter | Prettier |
+| Formatter integration | Conform |
+| Tree-sitter parser | `html` |
 
-HTML formatting through Prettier is manually triggered using `:Format`
-or the configured formatting keymap.
+HTML formatting uses Prettier through Conform. Formatting is manually triggered with `:Format` or the configured formatting keymap.
 
 ### 4.2 CSS
 
-**Pack:** `lua/langs/css.lua`
+**Language pack:** `lua/langs/css.lua`
 
-CSS owns:
+The CSS pack owns:
 
-- CSS language-server configuration.
+- CSS-specific language configuration.
 - CSS formatter metadata.
 - CSS Tree-sitter parser metadata.
-- CSS-specific validation settings.
+- CSS-related validation settings.
 
 Current implementation decisions:
 
@@ -175,46 +159,43 @@ Current implementation decisions:
 
 The CSS language server supports CSS, SCSS, and Less filetypes.
 
-These filetypes must be considered when configuring server attachment.
-They do not require separate CSS language packs unless a future
-architectural decision establishes a need for them.
+These filetypes are handled by the CSS language-server integration. Separate language packs are not necessary solely because the server supports additional stylesheet syntaxes.
 
 ### 4.3 JavaScript
 
-**Pack:** `lua/langs/javascript.lua`
+**Language pack:** `lua/langs/javascript.lua`
 
-JavaScript owns:
+The JavaScript pack owns:
 
+- JavaScript-specific language configuration.
 - JavaScript formatter metadata.
 - JavaScript Tree-sitter parser metadata.
-- JavaScript-specific language configuration.
 
 Current implementation decisions:
 
 | Capability | Implementation |
 |---|---|
-| Language server | `vtsls` |
+| Language server | Shared vtsls integration |
 | Formatter | Prettier |
 | Formatter integration | Conform |
 | Tree-sitter parser | `javascript` |
 
-The JavaScript pack supports:
+Supported filetypes:
 
 - JavaScript (`.js`)
 - JavaScript React/JSX (`.jsx`)
 
-The shared vtsls integration handles server configuration and
-activation.
+The shared vtsls integration provides language-server configuration and activation.
 
 ### 4.4 TypeScript
 
-**Pack:** `lua/langs/typescript.lua`
+**Language pack:** `lua/langs/typescript.lua`
 
-TypeScript owns:
+The TypeScript pack owns:
 
+- TypeScript-specific language configuration.
 - TypeScript formatter metadata.
 - TypeScript and TSX Tree-sitter parser metadata.
-- TypeScript-specific language configuration.
 
 Current implementation decisions:
 
@@ -231,70 +212,66 @@ Supported filetypes:
 - TypeScript (`.ts`)
 - TypeScript React/TSX (`.tsx`)
 
-TypeScript and JavaScript share vtsls, but neither language pack depends
-on the other.
+JavaScript and TypeScript share the vtsls integration, but their language-specific configuration remains separate.
 
 ## 5. Shared Language Server Architecture
 
-### 5.1 The vtsls integration
+### 5.1 vtsls integration
 
 JavaScript and TypeScript use the same language server: vtsls.
 
-The shared integration belongs in:
+Its shared integration is located at:
 
-``` text
+```text
 lua/lsp/servers/vtsls.lua
 ```
 
-This module owns:
+The shared module owns:
 
-- Server configuration.
-- Enabled-pack inspection.
+- vtsls server configuration.
 - Filetype aggregation.
 - Server activation.
-- Prevention of duplicate configuration.
+- Coordination between JavaScript and TypeScript configuration.
+- Prevention of duplicate server definitions.
 
-The language packs invoke the shared integration independently.
+The language packs use the shared integration rather than maintaining separate copies of the vtsls configuration.
 
-``` lua
+Conceptually, a language pack delegates shared setup to the integration:
+
+```lua
 function M.setup()
   require("lsp.servers.vtsls").setup()
 end
 ```
 
-The shared integration determines which filetypes to register by
-inspecting:
+The actual integration must determine the filetypes it registers using the project's implemented configuration and activation mechanisms.
 
-``` lua
-require("config.languages").packs
-```
+### 5.2 Filetype activation contract
 
-### 5.2 Activation behavior
+The intended behavior is to register only the filetypes required by the supported JavaScript and TypeScript configurations.
 
-The expected activation contract is:
-
-| JavaScript | TypeScript | vtsls filetypes |
+| JavaScript | TypeScript | Expected vtsls filetypes |
 |---|---|---|
 | Enabled | Disabled | JavaScript and JSX |
 | Disabled | Enabled | TypeScript and TSX |
 | Enabled | Enabled | JavaScript, JSX, TypeScript, and TSX |
 | Disabled | Disabled | No vtsls activation |
 
-This design preserves independent language-pack activation without
-duplicating server definitions.
+This table describes the intended activation contract. It should be treated as an implementation guarantee only where the actual registry and shared integration enforce these states.
 
 ### 5.3 Server ownership
 
-Do not declare duplicate `vtsls` server metadata in both language packs.
+Do not maintain duplicate vtsls server definitions in the JavaScript and TypeScript packs.
 
-The shared integration owns the server configuration. Individual packs
-own their language-specific formatter and parser metadata.
+The shared integration owns server configuration. Individual packs own their language-specific formatter, parser, and configuration metadata.
+
+This separation avoids duplicated configuration and inconsistent server behavior.
 
 ## 6. Formatting Architecture
 
 ### 6.1 Prettier
 
-Prettier is the shared formatter for the supported web-language packs.
+Prettier is the shared formatter for the implemented web-language packs.
 
 It is integrated through Conform.
 
@@ -306,16 +283,15 @@ It is integrated through Conform.
 | TypeScript | `typescript` | Prettier |
 | TypeScript React | `typescriptreact` | Prettier |
 
-The formatter is declared by each language pack rather than configured
-independently in multiple places.
+Formatter requirements are declared by the relevant language packs. Conform provides the shared formatter-selection and execution mechanism.
 
 ### 6.2 Formatting policy
 
 The project uses manual formatting.
 
-Supported commands:
+Supported command:
 
-``` vim
+```vim
 :Format
 ```
 
@@ -326,10 +302,12 @@ Current policy:
 - Format-on-save is disabled by default.
 - LSP formatting fallback is disabled.
 - Conform owns formatter selection and execution.
-- Language servers provide language intelligence rather than replacing
-    the configured formatter.
+- Language servers provide language intelligence rather than replacing the configured formatter.
+- External formatters are installed independently of Neovim startup.
 
-### 6.3 Formatters and linters are different responsibilities
+### 6.3 Formatting and linting are separate
+
+Formatting and linting have different responsibilities.
 
 Do not classify ESLint or Stylelint as formatters.
 
@@ -339,64 +317,61 @@ Do not classify ESLint or Stylelint as formatters.
 | ESLint | JavaScript and TypeScript linting |
 | Stylelint | CSS and related stylesheet linting |
 
-Linting and formatting should remain separate workflows, even when both
-operate on the same filetype.
+ESLint and Stylelint are separate tooling considerations. Their mention does not imply that either is currently installed, configured, or activated by the web-language packs.
 
 ## 7. Tree-sitter Architecture
 
-Tree-sitter configuration is centralized in:
+Shared Tree-sitter configuration is centralized in:
 
-``` text
+```text
 lua/plugins/treesitter.lua
 ```
 
-Each language pack declares its parser metadata.
+Language packs declare parser metadata for their supported filetypes.
 
 Examples:
 
-``` lua
+```lua
 parser_by_filetype = {
   html = "html",
 }
 ```
 
-``` lua
+```lua
 parser_by_filetype = {
   css = "css",
 }
 ```
 
-``` lua
+```lua
 parser_by_filetype = {
   javascript = "javascript",
 }
 ```
 
-``` lua
+```lua
 parser_by_filetype = {
   typescript = "typescript",
   typescriptreact = "tsx",
 }
 ```
 
-The shared Tree-sitter module:
+The shared Tree-sitter module is responsible for:
 
-1. Collects parser metadata from enabled packs.
-2. Determines the parser associated with the current filetype.
-3. Installs missing parsers when needed.
-4. Starts Tree-sitter highlighting when the parser is available.
+1. Collecting parser metadata from language packs.
+2. Resolving the parser associated with a buffer's filetype.
+3. Installing missing parsers when required.
+4. Initializing Tree-sitter highlighting when the parser is available.
 
-Language packs must not implement their own duplicate
-parser-installation workflows.
+Language packs must not implement independent parser-installation workflows.
 
-## 8. Optional Web Technologies
+## 8. Additional Web Technologies
 
-The architecture must support additional web technologies without
-coupling them to the core packs.
+The architecture can be extended to support additional web technologies without combining them into a single web pack.
 
-Potential independent packs include:
+Potential extensions include:
 
-| Technology | Proposed pack | Notes |
+| Technology | Proposed pack | Scope |
 |---|---|---|
 | Vue | `vue.lua` | Vue single-file components |
 | Svelte | `svelte.lua` | Svelte components |
@@ -404,10 +379,9 @@ Potential independent packs include:
 | XML | `xml.lua` | XML documents |
 | SVG | `svg.lua` | SVG documents |
 
-These are architectural extension points, not claims that their packs
-are already implemented.
+These are planned extension points, not implemented language packs.
 
-Each future pack must independently define:
+Each future pack should define:
 
 - Supported filetypes.
 - Language-server requirements.
@@ -416,27 +390,29 @@ Each future pack must independently define:
 - Language-specific configuration.
 - External executable requirements.
 
-Shared tools may be reused where appropriate.
+Existing shared tools may be reused when their capabilities and filetype support are appropriate.
+
+A new pack should be introduced only when its configuration and requirements justify independent language-pack ownership.
 
 ## 9. Emmet Integration
 
-Emmet is an optional productivity integration.
+Emmet is an optional productivity integration for markup and stylesheet authoring.
 
-It must remain independent of the HTML and CSS language packs.
+It remains independent of the HTML and CSS language packs.
 
-### Design requirements
+### 9.1 Design requirements
 
-- Do not make Emmet a required HTML dependency.
-- Do not make Emmet a required CSS dependency.
-- Do not install Emmet automatically when either pack is enabled.
-- Allow independent activation and configuration.
-- Reuse shared LSP infrastructure where appropriate.
+The integration follows these rules:
 
-Emmet provides abbreviation completion and markup authoring assistance.
-It does not replace HTML or CSS language servers, formatters, or
-Tree-sitter parsers.
+- Emmet is not a required HTML dependency.
+- Emmet is not a required CSS dependency.
+- Enabling HTML or CSS does not automatically install Emmet.
+- Emmet activation is controlled independently.
+- Shared LSP infrastructure is reused where appropriate.
 
-### Implementation
+Emmet provides abbreviation expansion and authoring assistance. It does not replace HTML or CSS language servers, formatters, or Tree-sitter parsers.
+
+### 9.2 Implementation
 
 Emmet is implemented as an optional shared LSP integration.
 
@@ -451,18 +427,45 @@ Emmet is implemented as an optional shared LSP integration.
 | LSP activation API | Native `vim.lsp.enable()` |
 | Transport | `--stdio` |
 | Root marker | `.git` |
-| Completion trigger | Manual native omnifunc completion with `<C-x><C-o>` |
+| Completion trigger | Native omnifunc completion with `<C-x><C-o>` |
 
-The `emmet_ls` configuration name reuses the server definition supplied
-by `nvim-lspconfig`. That upstream definition targets the different
-`aca/emmet-ls` executable, so the local configuration explicitly
-overrides `cmd` with `emmet-language-server --stdio`. The third-party
-definition is not modified.
+The `emmet_ls` configuration name reuses the server definition supplied by `nvim-lspconfig`.
 
-The integration is controlled independently through
-`config.languages.tools.emmet`. It checks that the setting is explicitly
-`true` and that the executable is available before configuring and
-enabling the server.
+That upstream definition targets a different executable, `aca/emmet-ls`. The local configuration explicitly overrides the command with:
+
+```lua
+{ "emmet-language-server", "--stdio" }
+```
+
+The upstream definition is not modified.
+
+### 9.3 Activation and initialization
+
+Emmet activation is controlled independently through:
+
+```lua
+config.languages.tools.emmet
+```
+
+The integration requires the setting to be explicitly `true` and verifies that the executable is available before configuring and enabling the server.
+
+Emmet is initialized directly from the root `init.lua`, after:
+
+```lua
+require("config.lsp")
+```
+
+and before:
+
+```lua
+require("langs").setup()
+```
+
+This initialization order keeps Emmet independent of language-pack setup.
+
+The integration does not require the HTML or CSS pack to install or activate it.
+
+### 9.4 Supported filetypes
 
 The configured filetypes are:
 
@@ -472,29 +475,29 @@ The configured filetypes are:
 - JavaScript React/JSX (`javascriptreact`)
 - TypeScript React/TSX (`typescriptreact`)
 
-Emmet is initialized directly from the root `init.lua`, after
-`require("config.lsp")` and before `require("langs").setup()`. This
-keeps it independent of language-pack activation.
+Emmet can attach alongside the HTML or CSS language server in the same buffer.
+
+### 9.5 Completion behavior
 
 The integration uses LSP completion items and snippet support.
-Completion is manually triggered with `<C-x><C-o>`; automatic expansion
-is not enabled.
 
-Emmet can attach alongside the HTML or CSS language server in the same
-buffer. It does not require either language pack to install or activate
-it.
+Completion is manually triggered through:
 
-## 10. Language Activation
-
-Language packs and optional shared tools are configured through:
-
-``` lua
-lua/config/languages.lua
+```text
+<C-x><C-o>
 ```
 
-Example:
+Automatic abbreviation expansion is not enabled.
 
-``` lua
+This keeps completion behavior explicit and avoids introducing automatic expansion into unrelated editing workflows.
+
+## 10. Language and Tool Configuration
+
+Language-pack configuration and optional shared-tool settings are represented by the project's language configuration.
+
+The documented configuration shape is:
+
+```lua
 return {
   packs = {
     html = true,
@@ -520,55 +523,60 @@ return {
 }
 ```
 
-Only explicitly enabled packs contribute metadata and run their setup
-functions.
+The configuration distinguishes two responsibilities:
 
-Disabling a language pack does not uninstall its external tools,
-parsers, or plugins.
+- `packs` represents language-pack settings.
+- `tools` represents independently configurable shared integrations, such as Emmet.
 
-Activation controls Neovim configuration, not external software
-installation.
+The actual activation behavior is determined by the configuration consumers and language registry.
 
-## 11. External Tool Installation
+Disabling a language pack does not uninstall its external tools, parsers, or plugins.
+
+Activation controls Neovim configuration; it does not install external software.
+
+## 11. External Tool Management
 
 External tools are installed separately from Neovim startup.
 
-The language configuration must not silently install:
+Language configuration must not silently install:
 
 - Language servers.
 - Formatters.
 - Linters.
-- Framework tooling.
-- Tree-sitter dependencies.
+- Framework-specific tooling.
+- External parser dependencies.
 
-Installation and validation belong to the project's external-tool
-management workflow.
+Installation and validation belong to the project's external-tool management workflow.
 
-This preserves the project principle:
+This separation ensures that Neovim startup remains focused on configuration and activation rather than software provisioning.
+
+The governing principle is:
 
 **Approval is not installation.**
 
-Tool availability should be checked explicitly before enabling dependent
-functionality.
+Tool availability should be checked explicitly before dependent functionality is enabled.
 
 ## 12. Validation Strategy
 
-Every language pack must be validated independently before being marked
-complete.
+Each language pack and optional integration must be validated independently before being declared complete.
+
+Implementation, configuration registration, executable availability, client attachment, and successful feature behavior are distinct validation levels.
 
 ### 12.1 Registry validation
 
 Verify:
 
-- Pack discovery.
-- Activation behavior.
-- Parser metadata.
-- Formatter metadata.
+- Language-pack discovery.
+- Expected initialization behavior.
+- Parser metadata collection.
+- Formatter metadata collection.
 - Duplicate metadata detection.
 
 ### 12.2 Filetype validation
 
-Verify that representative files receive the expected filetypes.
+Verify that representative files receive the expected Neovim filetypes.
+
+Include relevant extensions and framework-specific filetypes where applicable.
 
 ### 12.3 Tree-sitter validation
 
@@ -581,18 +589,19 @@ Verify:
 
 ### 12.4 LSP validation
 
-Where a language server is configured, verify:
+For each configured language server, verify:
 
 - Executable availability.
+- Server configuration registration.
 - Server activation.
 - Client initialization.
 - Correct buffer attachment.
 - Diagnostics.
-- Language-specific capabilities.
+- Expected language-specific capabilities.
 
 Use Neovim's native LSP client inspection:
 
-``` lua
+```lua
 vim.print(vim.lsp.get_clients({ bufnr = 0 }))
 ```
 
@@ -600,39 +609,40 @@ vim.print(vim.lsp.get_clients({ bufnr = 0 }))
 
 Verify:
 
-- Formatter availability.
+- Formatter executable availability.
 - Correct formatter selection.
 - Successful manual formatting.
-- Correct output.
+- Expected formatted output.
 
-### 12.6 Optional project dependencies
+Configuration registration alone is not sufficient evidence that formatting works.
 
-Framework-specific tests must use an appropriate project environment.
+### 12.6 Project dependency validation
 
-For example, TSX validation requires the relevant JSX type declarations
-when testing React components.
+Framework-specific validation must use an appropriate project environment.
 
-A missing project dependency must not be mistaken for a broken Neovim
-language pack.
+For example, TSX validation may require the relevant JSX type declarations when testing React components.
+
+A missing project dependency must not automatically be treated as a broken Neovim language pack.
 
 ### 12.7 Emmet validation
 
-Verify the optional integration independently of language-pack
-activation.
+Validate the optional integration independently of language-pack activation.
 
-The Emmet validation record includes:
+The validation record includes:
 
 - Global npm package installation.
 - Executable discovery through `vim.fn.executable()`.
 - Native LSP configuration registration.
 - Correct `emmet-language-server --stdio` command override.
 - Explicit `tools.emmet` activation.
-- Startup initialization from the root `init.lua`.
+- Initialization from the root `init.lua`.
 - Emmet client initialization and buffer attachment.
 - Coexistence with the HTML language server.
 - Manual completion through `<C-x><C-o>`.
 
-Test abbreviation completion in every configured filetype:
+Do not declare Emmet complete based only on configuration registration or client attachment. Actual abbreviation completion must be exercised in every configured filetype.
+
+The recorded completion tests are:
 
 | Filetype | Validation abbreviation | Result |
 |---|---|---|
@@ -642,13 +652,9 @@ Test abbreviation completion in every configured filetype:
 | JSX | `ul>li.item$*3` | Passed |
 | TSX | `ul>li.item$*3` | Passed |
 
-Do not mark Emmet complete based only on configuration registration or
-client attachment. Completion must be exercised in each configured
-filetype.
-
 ## 13. Implementation Status
 
-The following status reflects the current project validation record.
+The following table reflects the documented project validation record.
 
 | Technology | Status |
 |---|---|
@@ -663,52 +669,41 @@ The following status reflects the current project validation record.
 | SVG | Planned |
 | Emmet | Optional; implemented and validated for HTML, CSS, SCSS, JSX, and TSX |
 
-The shared vtsls integration has been validated with JavaScript and
-TypeScript enabled together.
+The shared vtsls integration has been validated with JavaScript and TypeScript enabled together.
 
-The optional Emmet integration has been validated with manual completion
-in all five configured filetypes: HTML, CSS, SCSS, JSX, and TSX.
+The optional Emmet integration has been validated through manual completion in all five configured filetypes.
+
+These statuses describe the recorded implementation and validation results. They do not imply that every possible project configuration, operating system, or framework dependency has been tested.
 
 ## 14. Architectural Constraints
 
 The following rules govern future web-language development:
 
-1. Do not create a monolithic `web.lua`.
-2. Keep HTML, CSS, JavaScript, and TypeScript independently
-    activatable.
-3. Do not introduce dependencies between independent language packs
-    without an explicit architectural reason.
-4. Keep shared LSP configuration outside language packs.
-5. Keep shared formatter infrastructure centralized.
-6. Keep Tree-sitter installation centralized.
+1. Do not introduce a monolithic `web.lua`.
+2. Keep HTML, CSS, JavaScript, and TypeScript configuration separate.
+3. Avoid unnecessary dependencies between language packs.
+4. Keep shared LSP configuration outside individual language packs.
+5. Keep formatter infrastructure centralized.
+6. Keep Tree-sitter installation and initialization centralized.
 7. Do not classify linters as formatters.
-8. Keep Emmet optional and independently configurable through
-    `tools.emmet`.
+8. Keep Emmet optional and independently configurable through `tools.emmet`.
 9. Do not install external tools during Neovim startup.
-10. Do not duplicate shared server configuration across language packs.
-11. Keep optional shared tools outside language-pack activation.
-12. Validate each pack and optional integration before declaring it
-    complete.
+10. Do not duplicate shared language-server configuration.
+11. Keep optional shared integrations independent of language-pack activation.
+12. Validate actual functionality before declaring an integration complete.
 13. Distinguish implemented features from planned extensions.
+14. Document intended activation behavior separately from behavior verified in the implementation.
 
 ## 15. Summary
 
-The web-language architecture uses independent language packs supported
-by centralized infrastructure.
+The web-language architecture separates language-specific configuration from shared development infrastructure.
 
-HTML, CSS, JavaScript, and TypeScript each own their language-specific
-configuration. Shared services such as vtsls, Conform, and Tree-sitter
-remain centralized.
+HTML, CSS, JavaScript, and TypeScript have independent language-pack responsibilities. Shared services such as vtsls, Conform, and Tree-sitter provide common functionality without requiring duplicated configuration.
 
-Emmet is an implemented optional shared integration. Its activation is
-controlled through `config.languages.tools.emmet`, and its native LSP
-configuration is initialized independently of language packs. Manual
-completion has been validated in HTML, CSS, SCSS, JSX, and TSX.
+Emmet is an implemented optional integration. It uses native Neovim LSP configuration and activation, is controlled independently through `config.languages.tools.emmet`, and is initialized separately from language-pack setup. Manual completion has been validated in HTML, CSS, SCSS, JSX, and TSX.
 
-Additional technologies can be introduced without restructuring the
-existing architecture.
+Additional technologies can be introduced through independent language packs without restructuring the existing architecture.
 
 The guiding principle is:
 
-**Independent language packs. Shared infrastructure. Minimal
-dependencies. Explicit activation.**
+**Independent language packs. Shared infrastructure. Minimal dependencies. Explicit activation.**

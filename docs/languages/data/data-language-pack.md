@@ -1,14 +1,14 @@
-# Data Language Pack
+# Stage 13: Data Language Support
 
 ## Overview
 
-The Stage 13 data-language pack provides structured-data support in Neovim.
+The Stage 13 data-language pack provides structured-data and data-transformation support in Neovim.
 
 The current implementation brings YAML, JSON, JSONC, JSON5, jq, and TOML support together in `lua/langs/data.lua`.
 
-It uses Neovim's native capabilities and approved plugins to provide language-server features, formatting, syntax highlighting, and native jq execution.
+It uses Neovim's native capabilities and approved plugins to provide language-server integration, formatting, syntax highlighting, and native jq execution.
 
-This document describes the implemented configuration, its dependencies, installation workflow, and validation status. It also records possible areas for future expansion without defining their architecture or implementation.
+This document describes the implemented configuration, integration boundaries, external dependencies, installation workflow, and validation status. It also identifies possible areas for future evaluation without establishing implementation commitments or changing the current architecture.
 
 ### Supported formats
 
@@ -21,28 +21,28 @@ This document describes the implemented configuration, its dependencies, install
 | jq | Optional `jq-lsp` | None | `jq` |
 | TOML | Taplo | Taplo | `toml` |
 
-The JSON Language Server handles JSON and JSONC. JSON5 deliberately uses Tree-sitter and Prettier without JSON Language Server attachment.
+The JSON Language Server handles standard JSON and JSONC. JSON5 deliberately uses its dedicated Tree-sitter parser and Prettier formatting without JSON Language Server attachment.
 
 ## Design principles
 
-The current implementation follows these principles:
+The implementation follows these principles:
 
 - Keep the supported data formats together in the existing data-language pack.
 - Use Neovim's native LSP configuration and activation APIs.
-- Use Conform as the formatting interface.
+- Use Conform as the shared formatting interface.
 - Use Tree-sitter for syntax highlighting and folding.
 - Enable optional language servers only when their executables are available.
 - Keep jq execution separate from formatting.
 - Avoid unnecessary plugins and configuration modules.
 - Do not install external tools automatically during Neovim startup.
-- Keep external tool installation in the Windows installation scripts.
-- Validate actual language-server and editor behavior separately from executable discovery.
+- Keep external tool provisioning separate from editor configuration.
+- Validate executable discovery separately from language-server attachment and editor behavior.
 
-These principles describe the current implementation. They do not prevent a future review of the pack's organization as data-language support grows.
+These principles describe the current implementation. They do not prevent a future review of the pack's organization as support requirements grow.
 
 ## Current architecture
 
-The implementation is contained in one module:
+The implementation is contained in one language-pack module:
 
 ```text
 lua/
@@ -52,7 +52,7 @@ lua/
 
 The data-language pack owns:
 
-- Data filetype metadata.
+- Data-format filetype metadata.
 - Formatter metadata.
 - Tree-sitter parser metadata.
 - Language-server configuration and activation.
@@ -66,14 +66,14 @@ There are no separate configuration modules for YAML, JSON, jq, or TOML.
 | Responsibility | Component |
 |---|---|
 | Filetype detection | Neovim |
-| Language-server configuration | Native `vim.lsp` API |
+| Language-server configuration and activation | Native `vim.lsp` API |
 | Language-server definitions | `nvim-lspconfig` |
 | Formatting | Conform |
 | Syntax highlighting and folding | nvim-treesitter |
 | jq execution | Native `vim.system()` API |
-| External tool installation | Windows installation scripts |
+| External tool provisioning | Windows installation scripts |
 
-The pack uses the existing `langs` registry to expose its metadata.
+The pack exposes its metadata through the existing `langs` registry.
 
 It does not introduce another plugin manager, language-server manager, or external tool installer.
 
@@ -98,7 +98,7 @@ JSONC uses the JSON Tree-sitter parser. JSON5 uses its dedicated parser.
 
 The pack configures and enables language servers through Neovim's native LSP API.
 
-Server activation is conditional on the corresponding executable being available.
+Server activation is conditional on the corresponding executable being available. An unavailable optional server does not prevent the rest of the data-language pack from loading.
 
 ### YAML Language Server
 
@@ -138,7 +138,7 @@ The JSON Language Server handles standard JSON and JSONC files.
 
 JSON5 is intentionally excluded from its configured filetypes. It uses its dedicated Tree-sitter parser and Prettier formatting instead.
 
-JSON Schema associations and validation have not yet been configured and validated.
+JSON Schema associations and schema-specific validation have not yet been configured and validated.
 
 ### jq Language Server
 
@@ -154,7 +154,7 @@ The jq language server is optional.
 
 It is enabled only when `jq-lsp` is available through `PATH`. Its absence does not prevent the rest of the data-language pack from loading.
 
-The jq language server provides support for jq filter source files. It is separate from the jq command-line tool used to process JSON data.
+The language server provides support for jq filter source files. It is separate from the jq command-line executable used to process JSON data.
 
 ### Taplo
 
@@ -333,7 +333,7 @@ Execution is asynchronous, keeping Neovim responsive while jq processes the inpu
 
 Tree-sitter parsers are managed through the existing Tree-sitter configuration.
 
-All external executables must be available through `PATH` for their respective features to work.
+External executables must be available through `PATH` for their respective features to work.
 
 The optional status of `jq-lsp` means its absence does not prevent the pack from operating. The jq command-line executable remains required for jq execution.
 
@@ -341,7 +341,7 @@ The optional status of `jq-lsp` means its absence does not prevent the pack from
 
 External tools for the data-language pack are installed through dedicated PowerShell scripts.
 
-The current installation structure is:
+The supplied installation structure is:
 
 ```text
 scripts/
@@ -375,7 +375,7 @@ The execution order is:
 
 The orchestrator stops if an installer fails.
 
-The `jq` executable is installed separately. `data-pack.ps1` checks that `jq` is available before running the individual installers.
+The jq executable is installed separately. `data-pack.ps1` checks that jq is available before running the individual installers.
 
 ### Run the installer
 
@@ -537,7 +537,7 @@ The data-language pack does not include:
 - jqfmt integration.
 - LSP formatting fallback.
 - Formatting on save by default.
-- Extra data-language execution plugins.
+- Additional data-language execution plugins.
 
 These exclusions reflect the current implementation and its design decisions. They can be reconsidered through a separate evaluation when a concrete requirement emerges.
 
@@ -563,7 +563,7 @@ Potential formats and workflows:
 
 - CSV
 - TSV
-- Delimited text inspection and editing
+- Delimited-text inspection and editing
 
 ### Configuration and infrastructure formats
 
@@ -610,7 +610,7 @@ The evaluation should establish:
 4. Which formatter, linter, parser, or execution tools are required.
 5. Whether existing shared infrastructure can provide the required integration.
 6. Whether the technology needs dedicated installation and validation scripts.
-7. Whether the feature belongs in the existing data pack or warrants a separate pack.
+7. Whether the technology belongs in the existing data pack or warrants a separate pack.
 8. Whether the added maintenance cost is justified by the expected benefit.
 
 The current `data.lua` implementation remains unchanged by this future-growth list. Decisions about decomposition or independent activation should be made only after evaluating actual requirements.
@@ -628,14 +628,4 @@ These documents are located under `docs/` alongside `data-pack.md`.
 
 ## References
 
-- [YAML Language Server](https://github.com/redhat-developer/yaml-language-server)
-- [Prettier](https://prettier.io/)
-- [JSON Language Server](https://github.com/microsoft/vscode/tree/main/extensions/json-language-features/server)
-- [jq](https://jqlang.org/)
-- [jq manual](https://jqlang.org/manual/)
-- [jq-lsp](https://github.com/wader/jq-lsp)
-- [Taplo documentation](https://taplo.tamasfe.dev/)
-- [Taplo repository](https://github.com/tamasfe/taplo)
-- [Neovim LSP documentation](https://neovim.io/doc/user/lsp.html)
-- [Conform.nvim](https://github.com/stevearc/conform.nvim)
-- [nvim-treesitter](https://github.com/nvim-treesitter)
+- [YAML Language Server](https://github.com/redhat-developer

@@ -4,53 +4,52 @@
 
 ## 1. Purpose
 
-This document defines the architecture, dependencies, implementation decisions, and validation requirements for C language support in the Neovim configuration.
+This document records the architecture, dependencies, implementation decisions, and validation results for C language support in the Neovim configuration.
 
-C is one of the 13 core language groups in Stage 13. It uses the existing native Neovim LSP architecture and shares infrastructure with the independently configured C++ language pack.
+C is one of the 13 core language groups in Stage 13. It uses Neovim's native Language Server Protocol (LSP) client and shares compatible infrastructure with the independently configured C++ language pack.
 
-C++ is classified as an additional language integration rather than a separate core language group. Its implementation remains independent while reusing compatible C/C++ infrastructure.
+C++ is classified as an additional language integration, not a separate core language group. Its implementation remains independent while reusing shared C/C++ tooling and workflows.
 
 The implementation follows these principles:
 
-- Native Neovim LSP through `vim.lsp.config()` and `vim.lsp.enable()`.
-- No Mason or automatic tool installation.
-- No unnecessary plugins or duplicate dependencies.
-- Manual formatting without automatic format-on-save.
-- Project-aware compilation through a compilation database.
-- Explicit external-tool installation and validation.
-- Independent C and C++ language packs with shared infrastructure.
-- Explicit CMake build and execution workflows.
-- Buffer-local language keymaps with centralized ownership.
+- **Native-first LSP:** Use Neovim's native `vim.lsp.config()` and `vim.lsp.enable()` APIs.
+- **Explicit dependencies:** Do not use Mason or automatic external-tool installation.
+- **Minimal integration:** Avoid unnecessary plugins and duplicate dependencies.
+- **Manual formatting:** Do not introduce automatic format-on-save.
+- **Project-aware compilation:** Use compilation databases where available.
+- **Independent language packs:** Keep C and C++ configuration separate while sharing suitable infrastructure.
+- **Explicit build workflows:** Provide deliberate CMake build and execution commands.
+- **Centralized keymap ownership:** Register language-specific mappings through the existing keymap and autocmd infrastructure.
 
 ## 2. Architecture
 
 ### Directory structure
 
-The C language pack is implemented at:
+The C language pack is located at:
 
 ```text
 lua/langs/c.lua
 ```
 
-The C++ language pack is implemented independently at:
+The C++ language pack is independently located at:
 
 ```text
 lua/langs/cpp.lua
 ```
 
-The shared clangd integration is:
+Shared clangd configuration is located at:
 
 ```text
 lua/lsp/servers/clangd.lua
 ```
 
-The CMake workflow is implemented at:
+The shared CMake workflow is implemented in:
 
 ```text
 lua/config/cmake.lua
 ```
 
-The relevant configuration structure is:
+Relevant configuration structure:
 
 ```text
 lua/
@@ -75,37 +74,37 @@ lua/
     └── conform.lua
 ```
 
-This structure describes the relevant ownership boundaries. Existing modules must be inspected before adding new files or functionality.
+This is a focused view of the modules involved in C/C++ support, not a complete listing of the project.
 
-### Architectural responsibilities
+Existing modules must be inspected before introducing additional files or responsibilities.
+
+### Component responsibilities
 
 | Component | Responsibility |
 |---|---|
-| `langs/c.lua` | C-specific configuration and metadata |
-| `langs/cpp.lua` | C++-specific configuration and metadata |
-| `lsp/servers/clangd.lua` | Shared clangd configuration |
-| `config/cmake.lua` | CMake project discovery, build, and execution |
-| `config/keymaps.lua` | C/C++ and shared LSP keymaps |
-| `config/autocmds.lua` | Buffer-local language keymap registration |
-| Treesitter | C and C++ parser integration |
-| Conform | clang-format integration |
-| Native Neovim LSP | Language-server lifecycle and communication |
+| `lua/langs/c.lua` | C-specific configuration and metadata |
+| `lua/langs/cpp.lua` | C++-specific configuration and metadata |
+| `lua/lsp/servers/clangd.lua` | Shared clangd configuration |
+| `lua/config/cmake.lua` | CMake project discovery, build, and execution |
+| `lua/config/keymaps.lua` | Centralized C/C++ and shared LSP mappings |
+| `lua/config/autocmds.lua` | Buffer-local language mapping registration |
+| Treesitter integration | Parser metadata, installation, and highlighting |
+| Conform integration | `clang-format` formatting |
+| Native Neovim LSP | Language-server configuration and lifecycle |
 | WinLibs | GCC and G++ toolchain |
 | Project build system | Compiler flags and compilation database |
 
-C and C++ remain independently enabled while sharing clangd and compatible external tools.
+C and C++ remain independently configured language packs. Shared infrastructure must not require both packs to be enabled.
 
 ## 3. Language Server
 
-**Approved language server: clangd**
+**Approved language server: `clangd`**
 
-C uses clangd through Neovim's native LSP client.
-
-No additional LSP client plugin is required.
+C uses `clangd` through Neovim's native LSP client. No additional LSP client plugin is required.
 
 ### Responsibilities
 
-clangd provides:
+The clangd integration provides language intelligence, including:
 
 - Code completion.
 - Diagnostics.
@@ -113,22 +112,20 @@ clangd provides:
 - Find references.
 - Hover documentation.
 - Rename symbol.
-- Document symbols.
-- Workspace symbols.
+- Document and workspace symbols.
 - Code actions.
 - Semantic analysis.
 - Inlay hints.
-- Header and source-file navigation.
+- Source/header navigation.
 
-### Native LSP integration
+### Native LSP ownership
 
-The existing native Neovim LSP architecture owns:
+The existing native LSP architecture owns:
 
-- Server configuration.
-- Server activation.
-- Client attachment.
+- Server configuration and activation.
+- Client attachment and lifecycle.
 - LSP capabilities.
-- Buffer-local mappings.
+- Buffer-local LSP mappings.
 - Diagnostics.
 - Inlay hints.
 
@@ -136,11 +133,11 @@ The C language pack must not create another LSP client or duplicate shared serve
 
 ### Server definition and activation
 
-`nvim-lspconfig` supplies the clangd server definition. The shared integration configures the executable and enabled language filetypes through the native Neovim LSP API.
+`nvim-lspconfig` supplies the clangd server definition. The shared integration uses Neovim's native LSP APIs to configure and activate the server.
 
-The server definition must be available before language-pack activation so its capabilities and root markers are preserved.
+The server definition must be available before the language pack activates clangd so that its capabilities and root markers are preserved.
 
-The existing clangd definition provides these project-root markers:
+The existing definition provides these project-root markers:
 
 ```lua
 {
@@ -154,7 +151,7 @@ The existing clangd definition provides these project-root markers:
 }
 ```
 
-The shared clangd integration must preserve these defaults when applying its configuration.
+The shared configuration must preserve these defaults when applying project-specific or toolchain-specific settings.
 
 ### Executable
 
@@ -162,7 +159,7 @@ The shared clangd integration must preserve these defaults when applying its con
 clangd
 ```
 
-The executable must be installed explicitly and available through the system PATH.
+The executable must be installed explicitly and available through the system `PATH`.
 
 Mason must not install or manage clangd.
 
@@ -170,9 +167,9 @@ Mason must not install or manage clangd.
 
 **Primary compilation metadata: `compile_commands.json`**
 
-A compilation database provides clangd with the actual compilation context of individual source files.
+A compilation database supplies clangd with the compilation context for individual source files.
 
-It can contain:
+Entries can describe:
 
 - Compiler executable.
 - Compiler arguments.
@@ -184,17 +181,19 @@ It can contain:
 
 ### Configuration policy
 
-clangd should discover and use the project's compilation database whenever available.
+clangd should discover and use the project's compilation database whenever one is available.
 
-The language pack must not hardcode project-specific compiler flags, include paths, or preprocessor definitions.
+The language packs must not hardcode project-specific compiler flags, include paths, or preprocessor definitions.
 
 ### Supported discovery mechanisms
 
 | Mechanism | Purpose |
 |---|---|
 | `compile_commands.json` | Primary compilation database |
-| `compile_flags.txt` | Fallback for simple projects |
+| `compile_flags.txt` | Simple-project fallback |
 | `.clangd` | Project-specific clangd configuration |
+
+These mechanisms serve different purposes. A compilation database provides per-file compiler invocations, while `compile_flags.txt` provides a simpler shared set of flags.
 
 ### CMake integration
 
@@ -210,7 +209,7 @@ The generated file is normally located at:
 build/compile_commands.json
 ```
 
-clangd must be able to locate the database in the appropriate build directory.
+clangd must be able to locate the database in the appropriate build directory. If it is not discoverable from the source tree, the project must configure the appropriate discovery mechanism.
 
 ### Bear integration
 
@@ -222,13 +221,13 @@ Example:
 bear -- make
 ```
 
-Bear is optional and is not a mandatory C baseline dependency.
+Bear is optional and is not a mandatory C development dependency.
 
 ### Fallback policy
 
 When no compilation database is available, clangd may use its fallback configuration.
 
-Fallback behavior must remain conservative. It must not replace proper project compilation metadata.
+Fallback behavior must remain conservative. It does not replace accurate project compilation metadata.
 
 ## 5. Compiler and Toolchain
 
@@ -246,7 +245,7 @@ C reuses the existing WinLibs GCC/MinGW-w64 POSIX UCRT x64 toolchain.
 | GNU Binutils | `ld.exe` | Linking |
 | GNU Binutils | `objdump.exe` | Object-file inspection |
 
-The actual required executable inventory must be verified against the installed WinLibs distribution.
+The actual executable inventory must be verified against the installed WinLibs distribution.
 
 ### Toolchain policy
 
@@ -255,7 +254,7 @@ The actual required executable inventory must be verified against the installed 
 - Do not install MSVC as part of the baseline.
 - Do not install a separate compiler solely for clangd.
 - Keep compilation independent of the language-server implementation.
-- Share the toolchain between C and C++ packs.
+- Share the toolchain between C and C++.
 
 clangd provides language intelligence. GCC and G++ perform compilation.
 
@@ -263,7 +262,7 @@ clangd provides language intelligence. GCC and G++ perform compilation.
 
 **Approved parsers: `c` and `cpp`**
 
-The C language pack contributes the following parser metadata:
+The C language pack contributes this parser metadata:
 
 ```lua
 parser_by_filetype = {
@@ -279,15 +278,15 @@ parser_by_filetype = {
 }
 ```
 
-The existing central Treesitter configuration owns parser discovery, installation, and setup.
+The central Treesitter configuration owns parser discovery, installation, and highlighting setup.
 
-When an enabled language pack declares a parser, the existing integration handles its installation lifecycle.
+When an enabled language pack declares a parser, the central integration handles its installation lifecycle.
 
-The language packs must not install or configure separate Treesitter instances.
+The language packs must not create separate Treesitter instances or implement their own parser installation mechanisms.
 
 ## 7. Formatting
 
-**Approved formatter: clang-format**
+**Approved formatter: `clang-format`**
 
 Formatting is integrated through the existing Conform configuration.
 
@@ -300,7 +299,7 @@ Formatting is integrated through the existing Conform configuration.
 | Format on save | Disabled |
 | LSP formatting fallback | Disabled |
 
-Formatting remains manually triggered.
+Formatting is manually triggered.
 
 The formatter must respect project-level configuration when available:
 
@@ -308,13 +307,13 @@ The formatter must respect project-level configuration when available:
 .clang-format
 ```
 
-clangd provides language intelligence. clang-format provides source formatting. These responsibilities must remain separate.
+clangd provides language intelligence; clang-format provides source formatting. These responsibilities remain separate.
 
 C and C++ share the same formatter executable and configuration mechanism.
 
 ## 8. Static Analysis
 
-**Approved analysis tool: clang-tidy**
+**Approved analysis tool: `clang-tidy`**
 
 clang-tidy provides additional static analysis for C and C++ projects.
 
@@ -330,7 +329,7 @@ It can identify:
 
 clang-tidy may be integrated through clangd's supported configuration.
 
-The project will not introduce `nvim-lint` solely for C analysis.
+The project does not introduce `nvim-lint` solely for C analysis.
 
 Project-specific analysis rules belong in:
 
@@ -338,13 +337,13 @@ Project-specific analysis rules belong in:
 .clang-tidy
 ```
 
-Static-analysis checks must use the project's compilation context.
+Static-analysis checks should use the project's compilation context.
 
-clang-tidy is an approved optional component. Installation and activation remain explicit.
+clang-tidy is an approved optional component. Its installation and activation remain explicit.
 
 ## 9. Filetypes and Headers
 
-The C language pack recognizes C source files.
+The C language pack owns C-specific filetype configuration.
 
 | Extension | Expected filetype |
 |---|---|
@@ -357,9 +356,9 @@ The implementation must not blindly force every `.h` file into C mode.
 
 clangd should use project metadata and header-inference mechanisms where appropriate.
 
-The C++ language pack recognizes its own source and header filetypes, including `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, and `.hxx`, as applicable to the existing configuration.
+The C++ language pack owns its C++ source and header filetypes, including `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, and `.hxx`, as supported by the existing configuration.
 
-C++ header handling remains compatible with the C pack.
+C++ header handling must remain compatible with the C pack.
 
 ## 10. Source and Header Navigation
 
@@ -385,17 +384,17 @@ The implemented mapping is:
 
 ### Implementation
 
-The mapping is registered through the existing centralized keymap module.
+The mapping is registered through the centralized keymap module.
 
 The implementation:
 
-- Locates the clangd client attached to the current buffer.
-- Checks support for the source/header switching method.
-- Sends `textDocument/switchSourceHeader`.
-- Handles rejected requests and callback errors.
-- Handles missing matching files.
-- Opens the returned file in the original window.
-- Avoids switching if the original buffer or window is no longer valid.
+1. Locates the clangd client attached to the current buffer.
+2. Checks support for the source/header switching method.
+3. Sends the `textDocument/switchSourceHeader` request.
+4. Handles rejected requests and callback errors.
+5. Handles cases where no matching file is returned.
+6. Opens the returned file in the original window.
+7. Avoids switching if the original buffer or window is no longer valid.
 
 The mapping is buffer-local and registered for C and C++ buffers through the existing FileType autocmd infrastructure.
 
@@ -439,7 +438,7 @@ The command:
 
 1. Resolves the project root from the current buffer.
 2. Checks for the project's `build/` directory.
-3. Builds using the CMake build command.
+3. Constructs the CMake build command.
 4. Runs the process with the project root as its working directory.
 5. Captures standard output and standard error.
 6. Parses supported compiler diagnostics into quickfix entries.
@@ -499,7 +498,7 @@ require("config.cmake").setup()
 
 This call is made once during startup alongside the other general configuration modules.
 
-The commands are available after initialization, independently of whether a C or C++ buffer is currently open.
+The commands are therefore available after initialization, independently of whether a C or C++ buffer is currently open.
 
 ### Build-system scope
 
@@ -507,11 +506,11 @@ CMake is the approved initial build integration.
 
 Make and Meson are deferred.
 
-The CMake integration does not replace the project's build configuration, compiler flags, or compilation database.
+The CMake integration does not replace project build configuration, compiler flags, or compilation-database management.
 
 ## 12. Compilation Database Management
 
-A proposed command is:
+The following command has been proposed:
 
 ```vim
 :CCompileDb
@@ -519,7 +518,7 @@ A proposed command is:
 
 Its purpose would be to help locate or select a compilation database when automatic discovery is insufficient.
 
-This command remains **proposed, not implemented or approved for the baseline**.
+This command is **proposed only**. It is not implemented or approved as part of the baseline.
 
 If retained, it must:
 
@@ -530,7 +529,7 @@ If retained, it must:
 - Avoid silently overriding valid project metadata.
 - Require explicit user action when selecting a database.
 
-Do not introduce a new root-management module solely to support this proposal.
+A new root-management module must not be introduced solely to support this proposal.
 
 ## 13. External Tool Inventory
 
@@ -547,17 +546,15 @@ Do not introduce a new root-management module solely to support this proposal.
 
 External tools are managed through the existing modular Windows installation infrastructure.
 
-The C installation script installs or validates only the dependencies it owns.
+The C installation script installs or validates only the dependencies it owns. Shared dependencies must not be installed repeatedly by the C and C++ integrations.
 
-Shared dependencies must not be installed repeatedly by C and C++ packs.
+Shared tool ownership includes:
 
-For example:
-
-- GCC and G++ belong to the shared WinLibs toolchain.
-- clangd is shared between C and C++.
-- clang-format is shared between C and C++.
-- clang-tidy is shared between C and C++.
-- CMake and Ninja are shared build dependencies where required.
+- GCC and G++ through the WinLibs toolchain.
+- clangd for both languages.
+- clang-format for both languages.
+- clang-tidy for both languages.
+- CMake and Ninja where required by the selected build workflow.
 
 No Mason installation or automatic startup installation is permitted.
 
@@ -587,7 +584,7 @@ This separation prevents duplicate configuration and supports independent langua
 
 ## 15. Validation Results
 
-Validation distinguishes between executable availability, configuration correctness, automated tests, and actual editor behavior.
+Validation distinguishes executable availability, configuration correctness, automated tests, and actual editor behavior. Passing one category does not automatically establish the others.
 
 ### 15.1 External tools
 
@@ -626,33 +623,32 @@ The following C language-server checks passed:
 
 The find-references and rename tests accounted for Windows short-path and long-path aliases when comparing returned locations.
 
-**Workspace Symbols:** The initial headless test returned an empty result because the test did not load the `nvim-lspconfig` server definition before activating the language pack.
+**Workspace symbols:** The initial headless test returned an empty result because the test did not load the `nvim-lspconfig` server definition before activating the language pack.
 
 The installed definition and merged configuration were subsequently inspected. The required root markers, including `compile_commands.json`, were present after loading the definition.
 
 The initial result is therefore recorded as a test-initialization issue, not evidence of a missing clangd configuration capability.
 
+The workspace-symbol workflow remains a non-blocking follow-up test and is not represented as a passed behavioral test.
+
 ### 15.3 Compilation database
 
-Previously validated:
+The following checks passed:
 
 - [x] Created a temporary `compile_commands.json`.
 - [x] clangd loaded the compilation database.
 - [x] clangd executed GCC through the configured query driver.
 - [x] MinGW-w64 system include directories were discovered.
 - [x] clangd recognized the MinGW target.
-
-Additional project-specific checks:
-
-- [x] Project include-directory behavior covered by compilation-context validation.
-- [x] Project compiler configuration remains owned by the build system.
-- [x] Compilation database discovery is supported through the configured clangd integration.
+- [x] Project include-directory behavior was covered by compilation-context validation.
+- [x] Project compiler configuration remained owned by the build system.
+- [x] Compilation database discovery was supported through the configured clangd integration.
 
 The project remains responsible for supplying accurate compilation metadata. The language pack does not generate or rewrite project compiler flags.
 
 ### 15.4 Treesitter
 
-The C and C++ parser integrations are part of the completed language-pack implementation.
+C and C++ parser metadata are part of the completed language-pack implementation.
 
 The central Treesitter configuration owns parser installation and setup.
 
@@ -716,7 +712,7 @@ Real Windows project validation:
 - [x] Executable launched successfully through `<leader>cr`.
 - [x] Executable output confirmed: `CMake + Ninja + WinLibs: OK`.
 
-The real-project test confirms the CMake build and execution mappings work through the running Neovim configuration.
+The real-project test confirms that the CMake build and execution mappings work through the running Neovim configuration.
 
 ### 15.9 C/C++ keymaps and source/header navigation
 
@@ -763,13 +759,15 @@ Additional checks:
 - [x] Targeted StyLua validation for the C/C++ implementation and selected tests.
 - [x] `git diff --check` completed cleanly.
 
-**Repository-wide formatting qualification:** `stylua --check .` reported existing formatting differences in unrelated configuration, plugin, Rust test, and other test files. These files were not broadly reformatted as part of C/C++ integration. The CMake executable test file also had an outstanding formatting difference and was excluded from the targeted StyLua command.
+**Repository-wide formatting qualification:** `stylua --check .` reported existing formatting differences in unrelated configuration, plugin, Rust test, and other test files. These files were not broadly reformatted as part of the C/C++ integration.
 
-The repository-wide formatting differences are not represented as a successful repository-wide StyLua check. They should be reconciled as a separate repository-maintenance task.
+The CMake executable test file also had an outstanding formatting difference and was excluded from the targeted StyLua command.
+
+The repository-wide formatting differences are not represented as a successful repository-wide StyLua check. They remain a separate repository-maintenance task.
 
 ## 16. Scope Exclusions
 
-The Stage 13 C language pack does not introduce:
+The Stage 13 C language integration does not introduce:
 
 - MSVC toolchain installation.
 - Mason package management.
@@ -805,7 +803,7 @@ Both language packs are implemented.
 | Language pack | `c.lua` | `cpp.lua` |
 | Language server | clangd | clangd |
 | LSP client | Native Neovim | Native Neovim |
-| Treesitter | `c` | `cpp` |
+| Treesitter parser | `c` | `cpp` |
 | Formatter | clang-format | clang-format |
 | Static analysis | clang-tidy | clang-tidy |
 | Compiler | GCC | G++ |
@@ -837,7 +835,7 @@ Both language packs are implemented.
 
 C support is implemented as part of the completed Stage 13 language-support workstream.
 
-The C/C++ implementation has passed its reported automated tests and real-project workflow validation.
+The C/C++ implementation passed its reported automated tests and real-project workflow validation.
 
 ### Completed implementation and validation
 
@@ -864,17 +862,17 @@ The C/C++ implementation has passed its reported automated tests and real-projec
 
 ### Non-blocking follow-up maintenance
 
-The following items are retained as useful maintenance or additional verification tasks. They do not reopen Stage 13:
+The following items are retained as additional verification or maintenance tasks. They do not reopen Stage 13:
 
 - [ ] Rerun the end-to-end workspace-symbol test with the corrected server initialization order.
-- [ ] Perform any additional project-specific compilation database checks as required.
+- [ ] Perform additional project-specific compilation database checks as required.
 - [ ] Perform additional Treesitter parser checks if the central parser configuration changes.
 - [ ] Perform additional Conform formatting checks if the formatter configuration changes.
 - [ ] Perform additional clang-tidy checks against projects with their own `.clang-tidy` rules.
 - [ ] Reconcile repository-wide StyLua differences outside the C/C++ implementation.
 - [ ] Review installation scripts when shared dependency ownership changes.
 
-These follow-ups must not be represented as failed Stage 13 acceptance criteria. They are separate maintenance tasks unless a regression is discovered.
+These follow-ups must not be represented as failed Stage 13 acceptance criteria. They remain separate maintenance tasks unless a regression is discovered.
 
 ## 19. Final Architecture Decision
 
@@ -882,17 +880,17 @@ C support uses a native-first, project-aware development architecture.
 
 Approved baseline:
 
-- Language server: clangd.
-- LSP client: Native Neovim.
-- Parser: Treesitter C.
-- Formatter: clang-format through Conform.
-- Static analysis: clang-tidy.
-- Compiler: GCC from WinLibs.
-- Compilation metadata: `compile_commands.json`.
-- Build integration: CMake.
-- Build and execution commands: `:CMakeBuild` and `:CMakeRun`.
-- Source/header navigation: clangd extension through `<leader>ch`.
-- Installation: Explicit Windows installation scripts.
+- **Language server:** clangd.
+- **LSP client:** Native Neovim.
+- **Parser:** Treesitter C.
+- **Formatter:** clang-format through Conform.
+- **Static analysis:** clang-tidy.
+- **Compiler:** GCC from WinLibs.
+- **Compilation metadata:** `compile_commands.json`.
+- **Build integration:** CMake.
+- **Build and execution commands:** `:CMakeBuild` and `:CMakeRun`.
+- **Source/header navigation:** clangd extension through `<leader>ch`.
+- **Installation:** Explicit Windows dependency provisioning.
 
 C remains an independent core language pack while reusing shared C/C++ infrastructure.
 

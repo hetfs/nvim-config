@@ -1,12 +1,14 @@
-# Rust installation guide for Windows
+# Rust Installation Guide for Windows
 
-This guide documents the Windows MSVC toolchain installation required to develop and build Rust projects on Windows.
+## Overview
 
-It covers Rustup, the Rust toolchain, Rust components, Visual Studio Build Tools, the Windows SDK, and the verification of the native build environment.
+This guide documents the Windows MSVC toolchain required to develop and build Rust projects on Windows.
 
-Rust installation is independent of Neovim. Editor configuration does not install the Rust compiler, linker, Windows SDK, or external utilities.
+It covers Rustup, the Rust toolchain, Rust components, Visual Studio Build Tools, the Windows SDK, and verification of the native build environment.
 
-This guide records the verified installation state as of **7 November 2026**.
+Rust installation is independent of Neovim. The editor configuration does not install or manage the Rust compiler, linker, Windows SDK, or external build utilities.
+
+This document records the verified installation state as of **7 November 2026**.
 
 ## 1. Installation requirements
 
@@ -14,13 +16,13 @@ The Rust environment uses the native Windows MSVC target.
 
 | Component | Purpose | Required state |
 | --- | --- | --- |
-| `rustup` | Rust toolchain manager | Installed |
+| Rustup | Rust toolchain manager | Installed |
 | `rustc` | Rust compiler | Installed |
 | `cargo` | Build and package manager | Installed |
 | `rust-analyzer` | Rust language server executable | Installed |
 | `rustfmt` | Rust formatter | Installed |
 | `rust-src` | Rust standard-library source | Installed |
-| `clippy` | Rust linter | Installed |
+| Clippy | Rust linter | Installed |
 | `rust-docs` | Local Rust documentation | Installed |
 | MSVC C++ Build Tools | Native compiler and linker | Installed |
 | Windows SDK | Windows headers and libraries | Installed |
@@ -37,11 +39,11 @@ The target architecture is:
 x86_64-pc-windows-msvc
 ```
 
-Keep this target unless you deliberately decide to maintain a separate GNU-based Rust environment.
+Keep this target unless you deliberately choose to maintain a separate GNU-based Rust environment.
 
 ## 2. Install Visual Studio Build Tools
 
-The MSVC Rust toolchain requires Microsoft's C++ build tools. Installing Rust alone is not sufficient for projects that depend on native Windows compilation.
+The MSVC Rust toolchain requires Microsoft's C++ build tools. Installing Rust alone is not sufficient for projects that require native Windows compilation.
 
 Download the installer:
 
@@ -62,7 +64,7 @@ Alternatively, locate the WinGet package:
 winget search --id Microsoft.VisualStudio.BuildTools --exact
 ```
 
-If it is available, install it:
+If available, install it:
 
 ```powershell
 winget install --id Microsoft.VisualStudio.BuildTools --exact
@@ -86,7 +88,7 @@ Test-Path $vswhere
 & $vswhere -latest -products * -property installationPath
 ```
 
-To check whether the Visual C++ workload is registered:
+Check whether the Visual C++ workload is registered:
 
 ```powershell
 & $vswhere -latest -products * `
@@ -140,7 +142,7 @@ Get-ChildItem "$sdkPath\Lib" -Directory -ErrorAction SilentlyContinue
 
 The SDK's `Include`, `Lib`, and `bin` directories should exist. The versioned `Include` and `Lib` directories identify the installed SDK version.
 
-### 3.4 Verified installation on this machine
+### 3.4 Verified installation state
 
 The following results were observed:
 
@@ -164,7 +166,7 @@ Get-ChildItem "$msvcPath\*\bin\Hostx64\x64\cl.exe"
 Get-ChildItem "$msvcPath\*\bin\Hostx64\x64\link.exe"
 ```
 
-## 4. Verify the MSVC environment
+## 4. Verify the MSVC developer environment
 
 Visual Studio provides a developer-shell initialization script that configures the environment for native development.
 
@@ -179,7 +181,7 @@ $devShell = Join-Path $vsPath 'Common7\Tools\Launch-VsDevShell.ps1'
 
 The script displayed the Visual Studio 2026 Developer PowerShell `18.11.3` banner.
 
-However, these checks still did not resolve the executables in that session:
+However, these checks still did not resolve the compiler or linker in that session:
 
 ```powershell
 Get-Command cl.exe
@@ -189,7 +191,7 @@ where.exe cl.exe
 where.exe link.exe
 ```
 
-The commands did not find the compiler or linker through the current `PATH`.
+The commands did not find either executable through the current `PATH`.
 
 Record this as an environment-discovery issue. Do not report that `cl.exe` and `link.exe` are available through the current PowerShell `PATH` merely because their files exist on disk.
 
@@ -209,7 +211,7 @@ For Windows, use the installer appropriate for the MSVC toolchain.
 
 Rustup manages Rust toolchains and their components. It allows Rust to be updated without manually replacing compiler binaries.
 
-### 5.2 Verify Rustup
+### 5.2 Verify Rustup and the toolchain
 
 Check the installed Rustup version:
 
@@ -217,7 +219,7 @@ Check the installed Rustup version:
 rustup --version
 ```
 
-Check the active toolchain:
+Inspect the installed and active toolchains:
 
 ```powershell
 rustup show
@@ -231,13 +233,13 @@ cargo --version
 rustc -vV
 ```
 
-Confirm that the host is:
+Confirm that the compiler host is:
 
 ```text
 x86_64-pc-windows-msvc
 ```
 
-### 5.3 Verify the active toolchain
+### 5.3 Install and select the active toolchain
 
 The expected active toolchain is:
 
@@ -257,7 +259,7 @@ Set it as the default only if that is your intended system-wide Rust toolchain:
 rustup default stable-x86_64-pc-windows-msvc
 ```
 
-Check the active toolchain again:
+Verify the active toolchain again:
 
 ```powershell
 rustup show
@@ -268,13 +270,7 @@ rustup show
 Install the components required for Rust development:
 
 ```powershell
-rustup component add rust-analyzer rustfmt rust-src
-```
-
-Install Clippy if it is not already installed:
-
-```powershell
-rustup component add clippy
+rustup component add rust-analyzer rustfmt rust-src clippy
 ```
 
 Install local Rust documentation if required:
@@ -367,7 +363,7 @@ Expected results:
 - `cargo test` completes successfully.
 - `cargo run` executes the generated application and prints `Hello, world!`.
 
-You can also check formatting:
+Check formatting:
 
 ```powershell
 cargo fmt --check
@@ -411,9 +407,9 @@ The clean command removed the previous build artifacts. The subsequent build, te
 
 This confirms that the tested Rust project can build and run with the installed MSVC-targeted Rust toolchain.
 
-It does not prove that `cl.exe` and `link.exe` are discoverable by every process through the current PowerShell `PATH`.
+It does not prove that `cl.exe` and `link.exe` are discoverable by every process through the current PowerShell `PATH`, or that every native dependency will build successfully.
 
-## 8. Manage Rust dependencies with the Windows installer
+## 8. Manage Rust dependencies with the repository installer
 
 The repository provides a PowerShell script for checking and updating the Rust toolchain and its required components.
 
@@ -452,7 +448,7 @@ A successful check returns exit code `0`. A failed required check returns exit c
 
 Check mode does not install or update Rust components.
 
-To inspect the exit code after execution:
+Inspect the exit code after execution:
 
 ```powershell
 $LASTEXITCODE
@@ -583,7 +579,7 @@ The standard Rustup binary directory on Windows is:
 %USERPROFILE%\.cargo\bin
 ```
 
-If Rust commands are missing, inspect the active toolchain and process PATH:
+If Rust commands are missing, inspect the active toolchain and process `PATH`:
 
 ```powershell
 rustup show
@@ -648,7 +644,7 @@ If the files exist but command discovery fails:
 2. Check the Visual C++ workload and MSVC components.
 3. Launch the Visual Studio developer shell.
 4. Repeat the command-discovery checks.
-5. Investigate the developer-shell initialization if the problem remains.
+5. Investigate developer-shell initialization if the problem remains.
 
 Do not add hardcoded Visual Studio paths to application or editor configuration.
 
@@ -704,7 +700,7 @@ If a dependency requires MSVC directly:
 
 Do not treat a successful `hello` project as proof that every native dependency is configured.
 
-## 11. Updating the toolchain
+## 11. Update the toolchain
 
 Update Rust and its installed toolchain components:
 

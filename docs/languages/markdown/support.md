@@ -1,10 +1,10 @@
 # Markdown Support
 
-## 1. Purpose
+## 1. Overview
 
-This document defines the architecture, implementation, dependencies, workflows, compatibility expectations, and maintenance requirements for Markdown support in `nvim-config`.
+This document defines the architecture, implementation, dependencies, workflows, compatibility requirements, and maintenance expectations for Markdown support in `nvim-config`.
 
-Markdown support is implemented as a language pack that integrates Neovim's native capabilities with explicitly managed external tools and independently maintained plugins.
+Markdown is implemented as a language pack that combines Neovim's native capabilities with explicitly managed external tools and independently maintained plugins.
 
 The implementation follows the project's core philosophy:
 
@@ -12,7 +12,7 @@ The implementation follows the project's core philosophy:
 
 The objective is to provide a reliable Markdown authoring environment without making rendering plugins, external diagram tools, or optional extensions mandatory for ordinary Markdown editing.
 
-The document serves as:
+This document serves as:
 
 - The architectural specification for Markdown support.
 - A reference for implementation ownership and integration boundaries.
@@ -23,26 +23,30 @@ The document serves as:
 
 It documents the existing implementation and its accepted architecture. It does not authorize unrelated changes or reopen completed implementation stages.
 
-## 2. Scope and Implementation Status
+## 2. Scope and implementation status
 
 ### 2.1 Core Markdown support
 
 Stage 13 — Language Packs is complete.
 
-The Markdown language pack is implemented and enabled through centralized language configuration. Its integrations use the established language-pack, native LSP, Tree-sitter, formatting, and command-registration architecture.
+Markdown is implemented as a root-level language pack:
+
+`lua/langs/markdown.lua`
+
+The language registry discovers and initializes root-level language packs under `lua/langs/`. Markdown does not require a separate user-controlled activation setting.
 
 | Capability | Implementation | Status |
 |---|---|---|
 | Language-pack registration | `lua/langs/markdown.lua` | Implemented |
-| Centralized activation | `lua/config/languages.lua` | Implemented |
+| Language-pack discovery | Shared language registry | Implemented |
 | Tree-sitter | `markdown` and `markdown_inline` | Implemented |
 | Language server | Marksman | Implemented |
 | Formatting | Prettier through Conform | Implemented |
 | Linting | `markdownlint-cli2` | Implemented |
 | Table of contents | `@frat/markdown-toc` | Implemented |
-| Mermaid command | Dedicated Lua integration | Implemented |
+| Dedicated Mermaid command | Markdown-specific Lua integration | Implemented |
 | Default Markdown renderer | `md-render.nvim` | Accepted |
-| Windows Markdown dependencies | `markdown-deps.ps1` | Implemented and tested |
+| Windows Markdown CLI dependencies | `scripts/windows/11-markdown-deps.ps1` | Implemented and tested |
 
 The implementation and integration work listed above has been reported as completed and tested in the target Windows environment.
 
@@ -52,15 +56,15 @@ This status does not imply that every optional extension, operating system, term
 
 | Component | Role | Admission status |
 |---|---|---|
-| `delphinus/md-render.nvim` | Default in-editor Markdown renderer | Accepted |
+| `delphinus/md-render.nvim` | Default terminal-native Markdown renderer | Accepted |
 | `MeanderingProgrammer/render-markdown.nvim` | Alternative in-buffer renderer | Optional |
-| `iamcco/markdown-preview.nvim` | Optional browser-based Markdown preview | Optional |
+| `iamcco/markdown-preview.nvim` | Browser-based Markdown preview | Optional |
 | Mermaid | Baseline diagram format | Implemented |
 | D2 | Additional diagram format | Optional |
 | archDraw | Specialized infrastructure-diagram format | Optional |
-| `budoux.lua` | Japanese phrase segmentation | Optional |
+| BudouX | Japanese phrase segmentation | Optional |
 
-Optional components must remain independent of core Markdown editing.
+Optional components remain independent of core Markdown editing.
 
 Their presence in this document does not mean they are installed, enabled, or required.
 
@@ -79,7 +83,7 @@ The following areas remain explicit compatibility and regression-testing concern
 
 These are ongoing maintenance concerns. They do not change the completed status of Stage 13.
 
-## 3. Design Principles
+## 3. Design principles
 
 ### 3.1 Native-first integration
 
@@ -88,31 +92,31 @@ Prefer Neovim's native functionality when it provides the required behavior.
 The Markdown implementation uses:
 
 - Native LSP APIs.
-- Native Tree-sitter integration.
+- Shared Tree-sitter integration.
 - Native diagnostic APIs.
 - Native user commands.
 - Native asynchronous process execution.
 - Existing shared formatting infrastructure.
 
-Plugins and external tools should provide capabilities that justify their additional dependencies.
+Plugins and external tools provide capabilities that justify their additional dependencies.
 
 ### 3.2 Explicit component ownership
 
-Each component must have a clearly defined responsibility.
+Each component has a defined responsibility.
 
 | Responsibility | Owner |
 |---|---|
-| Language-pack activation | `lua/config/languages.lua` |
+| Language-pack discovery and initialization | `lua/langs/init.lua` |
 | Markdown integration coordination | `lua/langs/markdown.lua` |
 | Markdown LSP configuration | `lua/lsp/servers/marksman.lua` |
 | Parser registration and installation | Shared Tree-sitter integration |
-| Formatting selection | Language-pack metadata and shared formatter resolver |
+| Formatting selection | Language-pack metadata and shared formatter infrastructure |
 | Linting | `lua/langs/markdown/lint.lua` |
 | TOC generation | `lua/langs/markdown/toc.lua` |
 | Dedicated Mermaid rendering | `lua/langs/markdown/mermaid.lua` |
 | Default in-editor rendering | `lua/plugins/md-render.lua` |
 | User-facing mappings | `lua/config/keymaps.lua` |
-| Windows Markdown CLI dependencies | `scripts/core/windows/markdown-deps.ps1` |
+| Windows Markdown CLI dependencies | `scripts/windows/11-markdown-deps.ps1` |
 
 Do not introduce duplicate configuration ownership for an existing responsibility.
 
@@ -136,19 +140,17 @@ Editing, formatting, linting, TOC generation, diagram rendering, and preview ren
 
 A failure in an optional rendering dependency must not prevent ordinary Markdown editing.
 
-A successful language-server attachment must not be treated as proof that rendering works.
-
-Likewise, successful Markdown rendering must not be treated as proof that linting or formatting is correctly configured.
+A successful language-server attachment does not prove that rendering works. Successful Markdown rendering does not prove that linting or formatting is correctly configured.
 
 ### 3.5 Preserve unsaved content
 
-Commands that operate on the current Markdown document should use the current buffer contents when their workflow requires it.
+Commands that operate on the current Markdown document must use current buffer contents when their workflow requires it.
 
 They must not silently save the document or discard unsaved changes.
 
-### 3.6 Manual activation
+### 3.6 Explicit activation
 
-Formatting, linting, TOC generation, Mermaid rendering, and Markdown preview activation remain explicit operations.
+Formatting, linting, TOC generation, Mermaid rendering, and Markdown preview remain explicit operations.
 
 Automatic linting, automatic TOC generation, automatic Mermaid rendering, and automatic preview activation are not part of the default workflow.
 
@@ -156,7 +158,7 @@ Automatic linting, automatic TOC generation, automatic Mermaid rendering, and au
 
 ### 4.1 Repository structure
 
-The current Markdown-related implementation is organized as follows:
+The principal Markdown-related files are organized as follows:
 
 ```text
 nvim-config/
@@ -164,10 +166,10 @@ nvim-config/
 │
 ├── lua/
 │   ├── config/
-│   │   ├── languages.lua
 │   │   └── keymaps.lua
 │   │
 │   ├── langs/
+│   │   ├── init.lua
 │   │   ├── markdown.lua
 │   │   └── markdown/
 │   │       ├── lint.lua
@@ -183,13 +185,12 @@ nvim-config/
 │       └── treesitter.lua
 │
 ├── scripts/
-│   ├── core/
-│   │   └── windows/
-│   │       └── markdown-deps.ps1
+│   ├── markdownlint/
+│   │   ├── formatter.mjs
+│   │   └── validate-config.mjs
 │   │
-│   └── markdownlint/
-│       ├── formatter.mjs
-│       └── validate-config.mjs
+│   └── windows/
+│       └── 11-markdown-deps.ps1
 │
 └── docs/
     └── architecture/
@@ -198,7 +199,7 @@ nvim-config/
         └── mdx-support.md
 ```
 
-This tree identifies the principal Markdown-related files. It does not represent every shared module used by the language pack, formatter resolver, plugin manager, or Tree-sitter infrastructure.
+This tree identifies the principal Markdown-related files. It does not represent every shared module used by the language registry, formatter resolver, plugin manager, or Tree-sitter infrastructure.
 
 ### 4.2 Language-pack coordinator
 
@@ -206,53 +207,53 @@ The entry point is:
 
 `lua/langs/markdown.lua`
 
-It declares:
+It declares Markdown-specific metadata and initializes Markdown integrations.
+
+Its responsibilities include:
 
 - Formatter metadata.
 - Primary Tree-sitter parser metadata.
 - Additional parser dependencies.
 - Markdown-specific integration initialization.
 
-The pack's setup function initializes:
+The pack initializes the Markdown-specific LSP, linting, TOC, and Mermaid functionality through the existing shared architecture.
 
-1. Marksman.
-2. Markdown linting.
-3. Table-of-contents generation.
-4. Mermaid rendering.
+It does not own the implementation of shared LSP, formatting, or Tree-sitter infrastructure.
 
-The language pack does not own the implementation of shared LSP, formatting, or Tree-sitter infrastructure.
+### 4.3 Language-pack discovery
 
-### 4.3 Centralized activation
+The language registry is:
 
-Markdown activation is controlled by:
+`lua/langs/init.lua`
 
-`lua/config/languages.lua`
+It discovers root-level language-pack files under `lua/langs/`, excludes its own `init.lua` entry point, loads the discovered packs, and invokes their setup functions.
 
-The current configuration enables Markdown and MDX independently.
+Markdown does not use `lua/config/languages.lua` as a pack activation mechanism.
 
-The Markdown pack must remain independently configurable. Disabling Markdown must not implicitly disable MDX or other language packs.
+The registry's discovery behavior must remain the source of truth. Do not document per-pack enable/disable settings unless that architecture is deliberately changed and implemented.
 
 ### 4.4 Shared infrastructure boundaries
 
-The Markdown pack contributes metadata to existing shared infrastructure.
+The Markdown pack contributes language-specific metadata to shared infrastructure.
 
-It must not introduce another formatter resolver, parser installer, LSP coordinator, or plugin loader.
+It must not introduce another:
 
-Only metadata consumed by the shared infrastructure should be added to the language pack.
+- Formatter resolver.
+- Parser installer.
+- LSP coordinator.
+- Plugin loader.
 
-In particular, parser metadata distinguishes the primary parser from additional parser dependencies.
+Only metadata consumed by the existing shared infrastructure should be added to the language pack.
 
-The Markdown pack does not need an `executables` or `servers` metadata field unless a validated shared consumer is introduced through a separate architectural decision.
+Parser metadata distinguishes the primary parser from additional parser dependencies. Do not introduce new metadata fields, such as `executables` or `servers`, without a validated shared consumer and a separate architectural decision.
 
-## 5. Markdown Specifications and Compatibility
+## 5. Markdown specifications and compatibility
 
 ### 5.1 CommonMark
 
 CommonMark defines the portable Markdown syntax baseline.
 
-Reference:
-
-https://spec.commonmark.org/current/
+Reference: https://spec.commonmark.org/current/
 
 Compatibility fixtures should cover:
 
@@ -280,9 +281,7 @@ CommonMark behavior must be tested independently from GitHub Flavored Markdown e
 
 GitHub Flavored Markdown (GFM) extends CommonMark.
 
-Reference:
-
-https://github.github.com/gfm/
+Reference: https://github.github.com/gfm/
 
 GFM is the default authoring profile for repository documentation.
 
@@ -295,9 +294,7 @@ Additional compatibility fixtures should cover:
 - Bare email autolinks.
 - GFM-specific raw HTML filtering.
 
-A renderer's support for CommonMark must not automatically be interpreted as complete GFM support.
-
-Likewise, a successful GFM rendering test does not replace validation against the CommonMark specification.
+A renderer's support for CommonMark must not automatically be interpreted as complete GFM support. Likewise, a successful GFM rendering test does not replace validation against the CommonMark specification.
 
 ### 5.3 Separate specification fixtures
 
@@ -310,15 +307,11 @@ Maintain separate fixture groups for:
 5. Linting.
 6. MDX.
 
-This separation makes failures easier to identify.
-
-A GFM extension failure should not be confused with a CommonMark parsing failure. A renderer-specific layout issue should not be reported as an LSP failure.
+This separation makes failures easier to identify. A GFM extension failure should not be confused with a CommonMark parsing failure, and a renderer-specific layout issue should not be reported as an LSP failure.
 
 ### 5.4 Soft-break behavior
 
-A soft break occurs when a line ends without an explicit hard-break marker.
-
-The renderer must preserve the semantic distinction between a soft break and a hard break.
+A soft break occurs when a source line ends without an explicit hard-break marker.
 
 Tests should cover:
 
@@ -394,14 +387,14 @@ Tests should cover:
 - Inline code and links.
 - Opening and closing punctuation.
 - Narrow terminal widths.
-- Resizing the terminal.
+- Terminal resizing.
 - Different font and terminal-cell-width conditions where applicable.
 
 ### 5.9 Kinsoku behavior
 
 Japanese typography uses kinsoku rules to restrict certain punctuation at line boundaries.
 
-The rendering compatibility contract should document and test the behavior of:
+The rendering compatibility contract should document and test:
 
 - Opening punctuation that should not appear at the end of a line.
 - Closing punctuation that should not appear at the beginning of a line.
@@ -409,7 +402,7 @@ The rendering compatibility contract should document and test the behavior of:
 - Mixed Japanese and Latin text.
 - Narrow display widths.
 
-The implementation should not claim complete Japanese typographic conformance without a defined test corpus and verified results.
+The implementation must not claim complete Japanese typographic conformance without a defined test corpus and verified results.
 
 ### 5.10 Marksman responsibility boundary
 
@@ -430,7 +423,7 @@ Marksman validation should focus on:
 
 CommonMark, GFM, CJK joining, and visual wrapping must be validated through the appropriate parser and renderer workflows.
 
-## 6. Tree-sitter Integration
+## 6. Tree-sitter integration
 
 ### 6.1 Parser responsibilities
 
@@ -441,7 +434,7 @@ Markdown uses two Tree-sitter parsers:
 | `markdown` | Markdown block structure |
 | `markdown_inline` | Inline Markdown syntax |
 
-The primary filetype mapping is:
+The primary parser mapping is:
 
 ```lua
 markdown = "markdown"
@@ -459,15 +452,15 @@ markdown = {
 
 The language pack supplies parser metadata to the shared Tree-sitter integration.
 
-The shared integration:
+The shared integration owns:
 
-- Collects parser mappings from enabled language packs.
-- Validates parser metadata.
-- Registers filetype-to-parser mappings.
-- Checks parser availability.
-- Installs missing parsers through the configured Tree-sitter plugin workflow.
-- Starts highlighting when the primary parser is available.
-- Tracks parser installation requests to avoid duplicate work.
+- Collecting parser mappings from discovered language packs.
+- Validating parser metadata.
+- Registering filetype-to-parser mappings.
+- Checking parser availability.
+- Installing missing parsers through the configured Tree-sitter plugin workflow.
+- Starting highlighting when the primary parser is available.
+- Tracking parser installation requests to avoid duplicate work.
 
 The Markdown pack must not introduce a separate parser installation mechanism.
 
@@ -491,19 +484,15 @@ Verify:
 - Fenced code blocks are recognized.
 - Missing parser installations produce actionable diagnostics.
 
-Tree-sitter parser installation and rendering are separate workflows.
+Tree-sitter parser installation and rendering are separate workflows. A successful parser installation does not prove that a Markdown renderer supports the same syntax.
 
-A successful parser installation does not prove that a Markdown renderer supports the same syntax.
-
-## 7. Markdown Language Server
+## 7. Markdown language server
 
 ### 7.1 Marksman
 
 Marksman is the selected Markdown language server.
 
-Repository:
-
-https://github.com/artempyanykh/marksman
+Repository: https://github.com/artempyanykh/marksman
 
 Its responsibilities include Markdown language intelligence, document navigation, link-related features, and diagnostics supported by the server.
 
@@ -511,7 +500,7 @@ It does not replace Tree-sitter, Prettier, markdownlint, or the Markdown rendere
 
 ### 7.2 Native LSP configuration
 
-The server definition is:
+The server configuration is located at:
 
 `lua/lsp/servers/marksman.lua`
 
@@ -526,7 +515,7 @@ The executable is resolved through:
 vim.fn.exepath("marksman")
 ```
 
-The server configuration uses:
+The server command uses:
 
 ```lua
 cmd = {
@@ -568,17 +557,15 @@ Verify:
 - Workspace root behavior.
 - Behavior when Marksman is unavailable.
 
-Use the current native LSP architecture. Do not introduce `require("lspconfig")` into the server implementation.
+Use the current native LSP architecture. Do not introduce the legacy `require("lspconfig")` setup pattern into the server implementation.
 
-## 8. Markdown Formatting
+## 8. Markdown formatting
 
 ### 8.1 Prettier
 
 Prettier is the selected Markdown formatter.
 
-Reference:
-
-https://prettier.io/docs
+Reference: https://prettier.io/docs
 
 The Markdown language pack declares:
 
@@ -606,7 +593,7 @@ The Markdown pack must not introduce a separate formatting command or formatter-
 
 Formatter selection belongs to the shared language and formatter infrastructure.
 
-The Markdown pack declares its default formatter metadata. Centralized language configuration may customize formatter preferences according to the existing shared policy.
+The Markdown pack declares its default formatter metadata. Centralized formatter preferences may customize selection according to the existing shared policy.
 
 The implementation must preserve:
 
@@ -634,23 +621,19 @@ Verify:
 - Behavior when Prettier is unavailable.
 - Preservation of unsaved buffer content until the user explicitly saves.
 
-## 9. Markdown Linting
+## 9. Markdown linting
 
 ### 9.1 Tool selection
 
 The implementation uses `markdownlint-cli2`.
 
-Repository:
-
-https://github.com/DavidAnson/markdownlint-cli2
+Repository: https://github.com/DavidAnson/markdownlint-cli2
 
 The central configuration is:
 
 `.markdownlint-cli2.yaml`
 
-The configuration defines the HETFS Markdown quality baseline.
-
-Rules are enabled by default, with explicit rule parameters and exceptions.
+The configuration defines the HETFS Markdown quality baseline. Rules are enabled by default, with explicit rule parameters and exceptions.
 
 ### 9.2 Neovim integration
 
@@ -664,9 +647,7 @@ The user-facing command is:
 :MarkdownLint
 ```
 
-The command runs only when explicitly invoked.
-
-Linting is not automatically triggered on save.
+The command runs only when explicitly invoked. Linting is not automatically triggered on save.
 
 ### 9.3 Execution architecture
 
@@ -683,9 +664,7 @@ The integration:
 9. Validates the diagnostic contract.
 10. Publishes findings through `vim.diagnostic`.
 
-The implementation uses asynchronous process execution.
-
-It does not need to save the current buffer before linting.
+The implementation uses asynchronous process execution. It does not need to save the current buffer before linting.
 
 ### 9.4 HETFS baseline and project overrides
 
@@ -727,9 +706,7 @@ The output includes information such as:
 - Error detail.
 - Error context.
 
-The Neovim integration validates the returned JSON before publishing diagnostics.
-
-This protects the diagnostic layer from malformed or unexpected formatter output.
+The Neovim integration validates the returned JSON before publishing diagnostics. This protects the diagnostic layer from malformed or unexpected formatter output.
 
 ### 9.6 Unsaved-buffer handling
 
@@ -752,7 +729,7 @@ The implementation recognizes:
 
 If no matching root is found, it falls back to Neovim's current working directory.
 
-Unnamed buffers do not provide a normal file path for project root discovery. Their fallback is therefore Neovim's current working directory.
+Unnamed buffers do not provide a normal file path for project-root discovery. Their fallback is therefore Neovim's current working directory.
 
 ### 9.8 Asynchronous result safety
 
@@ -773,7 +750,7 @@ It also handles:
 
 A lint result must not overwrite diagnostics for a buffer that has changed since the request started.
 
-### 9.9 Exit code handling
+### 9.9 Exit-code handling
 
 A markdownlint-cli2 exit code of `1` is valid when lint findings are present.
 
@@ -790,9 +767,9 @@ Verify:
 - Rule overrides.
 - Unsupported project configuration formats.
 - Invalid configuration structure.
-- Named-buffer project root discovery.
+- Named-buffer project-root discovery.
 - Current working directory fallback.
-- Unsaved buffer input.
+- Unsaved-buffer input.
 - Structured JSON output.
 - Diagnostic publication.
 - Stale-result rejection.
@@ -801,17 +778,13 @@ Verify:
 - Missing markdownlint-cli2.
 - Process startup and exit-code handling.
 
-## 10. Markdown Table of Contents
+## 10. Markdown table of contents
 
 ### 10.1 Tool selection
 
-The implementation uses:
+The implementation uses `@frat/markdown-toc`.
 
-`@frat/markdown-toc`
-
-Package:
-
-https://www.npmjs.com/package/@frat/markdown-toc
+Package: https://www.npmjs.com/package/@frat/markdown-toc
 
 The verified package version is `1.3.0`.
 
@@ -894,7 +867,7 @@ The command must:
 - Reject stale results.
 - Avoid updating invalid or non-modifiable buffers.
 - Clean up temporary files.
-- Avoid unnecessary buffer updates when the generated content is unchanged.
+- Avoid unnecessary buffer updates when generated content is unchanged.
 
 Repeated execution should be idempotent when the document structure has not changed.
 
@@ -918,15 +891,13 @@ Verify:
 - Process failure behavior.
 - No automatic saving.
 
-## 11. Mermaid Diagram Rendering
+## 11. Mermaid diagram rendering
 
 ### 11.1 Baseline diagram format
 
 Mermaid is the baseline diagram format.
 
-Reference:
-
-https://mermaid.js.org/
+Reference: https://mermaid.js.org/
 
 Mermaid provides a text-based diagram syntax suitable for Markdown documents.
 
@@ -978,13 +949,9 @@ The dedicated workflow requires:
 | Puppeteer | Controls browser-based rendering |
 | Chrome or Chromium | Provides the browser used for rendering |
 
-Mermaid CLI:
+Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
 
-https://github.com/mermaid-js/mermaid-cli
-
-Puppeteer:
-
-https://pptr.dev/
+Puppeteer: https://pptr.dev/
 
 Browser configuration must be explicit and valid.
 
@@ -1043,7 +1010,7 @@ The reported Windows test environment included:
 C:\Program Files\Google\Chrome\Application\chrome.exe
 ```
 
-The user confirmed that the configured browser worked with Mermaid CLI and generated SVG output.
+The configured browser was reported to work with Mermaid CLI and generate SVG output.
 
 The Mermaid Lua integration was also reported as implemented and tested.
 
@@ -1053,9 +1020,9 @@ Do not infer macOS or Linux compatibility from the Windows validation record.
 
 Verify:
 
-- Fenced block extraction.
+- Fenced-block extraction.
 - Backtick and tilde fences.
-- Cursor position handling.
+- Cursor-position handling.
 - Invalid or missing Mermaid blocks.
 - Mermaid CLI discovery.
 - Node.js discovery.
@@ -1075,7 +1042,7 @@ Verify:
 
 Do not claim that cancellation terminates the entire browser process tree unless that behavior has been independently verified.
 
-## 12. Markdown Rendering
+## 12. Markdown rendering
 
 ### 12.1 Default renderer
 
@@ -1083,9 +1050,7 @@ The accepted default renderer is:
 
 `delphinus/md-render.nvim`
 
-Repository:
-
-https://github.com/delphinus/md-render.nvim
+Repository: https://github.com/delphinus/md-render.nvim
 
 The plugin configuration is:
 
@@ -1124,7 +1089,7 @@ The reported target environment includes:
 | WezTerm version | `20240203-110809-5046fc22` |
 | Renderer | `md-render.nvim` |
 
-The user reported successful interactive validation in this environment.
+Interactive validation was reported as successful in this environment.
 
 This evidence must not be generalized to every terminal emulator or operating system.
 
@@ -1156,7 +1121,7 @@ Optional rendering features may require additional external tools or terminal ca
 Potential feature-specific dependencies include:
 
 - Terminal graphics support.
-- Mermaid CLI and browser rendering dependencies.
+- Mermaid CLI and browser-rendering dependencies.
 - D2.
 - archDraw.
 - BudouX.
@@ -1179,705 +1144,4 @@ The current mappings are defined in:
 |---|---|
 | `<leader>mp` | Toggle the `md-render.nvim` preview |
 | `<leader>mt` | Toggle the `md-render.nvim` preview in a tab |
-| `<leader>md` | Open the `md-render.nvim` demo |
-
-These mappings use the default renderer's documented `<Plug>` interfaces.
-
-They do not imply automatic preview activation and must not be reassigned to an optional renderer.
-
-### 12.7 Optional alternative in-buffer renderer
-
-`render-markdown.nvim` is retained as an optional alternative.
-
-Repository:
-
-https://github.com/MeanderingProgrammer/render-markdown.nvim
-
-It is an in-buffer renderer, not the accepted default.
-
-It does not have a default plugin configuration module in the current repository.
-
-If it is evaluated or selected later, its configuration must remain independent of the existing `md-render.nvim` configuration.
-
-Its dependencies, rendering behavior, compatibility, and mappings must be documented separately. It must not silently replace the accepted default renderer.
-
-### 12.8 Optional browser-preview extension
-
-`markdown-preview.nvim` is an optional browser-based preview extension.
-
-Repository:
-
-https://github.com/iamcco/markdown-preview.nvim
-
-It provides a separate preview workflow that serves the Markdown document for viewing in an external browser. It is distinct from both the terminal-native `md-render.nvim` renderer and the in-buffer `render-markdown.nvim` alternative.
-
-Its architectural status is:
-
-- Optional; not part of the default installation.
-- Not currently configured or enabled in the repository.
-- Not recorded as an installed plugin or lockfile entry.
-- Not required for ordinary Markdown editing.
-- Not a replacement for `md-render.nvim`.
-- Not a dependency of the dedicated `:MermaidRender` command.
-
-If adopted, it must have an independent plugin specification and independently chosen keymaps. Its browser launch behavior, local preview server lifecycle, supported Markdown extensions, external dependencies, and security implications must be reviewed against the upstream implementation. Browser preview must remain an explicit user action; it must not launch automatically when Neovim starts or when a Markdown buffer opens.
-
-Do not reuse the existing `<leader>mp`, `<leader>mt`, or `<leader>md` mappings without a separate keymap review. Those mappings belong to the accepted `md-render.nvim` workflow.
-
-Documenting this optional candidate records an architectural option. It does not authorize installing it, adding it to `vim.pack`, changing the lockfile, or implementing its configuration.
-
-## 13. Intended Markdown Workflow
-
-### 13.1 Ordinary editing
-
-Open a Markdown document and use:
-
-- Native Neovim editing.
-- Tree-sitter highlighting.
-- Marksman language intelligence.
-- Local wrapping and spell checking.
-
-Ordinary Markdown editing must work without a preview plugin or diagram renderer.
-
-### 13.2 Formatting
-
-Run:
-
-```vim
-:Format
-```
-
-Prettier is selected through the shared formatter infrastructure.
-
-Formatting is manual by default.
-
-### 13.3 Linting
-
-Run:
-
-```vim
-:MarkdownLint
-```
-
-The command checks the current buffer, including unsaved content, and publishes diagnostics.
-
-### 13.4 Table of contents
-
-Add the TOC markers:
-
-```markdown
-<!-- toc -->
-
-<!-- tocstop -->
-```
-
-Then run:
-
-```vim
-:MarkdownToc
-```
-
-The command updates the current buffer after successful generation.
-
-### 13.5 Mermaid rendering
-
-Place the cursor inside a Mermaid fenced code block and run:
-
-```vim
-:MermaidRender
-```
-
-The command generates an SVG and opens it externally.
-
-### 13.6 Default terminal preview
-
-Use:
-
-```text
-<leader>mp
-```
-
-to toggle the `md-render.nvim` preview.
-
-Use:
-
-```text
-<leader>mt
-```
-
-to toggle the preview in a tab.
-
-Use:
-
-```text
-<leader>md
-```
-
-to open the renderer's demo.
-
-Preview remains an explicit action.
-
-### 13.7 Optional browser preview
-
-`markdown-preview.nvim` is a separate, opt-in browser-preview workflow. It is not currently configured, so this document does not assign it a keymap or claim that it can be invoked in the current setup.
-
-If the plugin is adopted later, document its explicit start, refresh, and stop workflow alongside its independent keymaps. Starting a browser preview must remain a user action, and the workflow must not interfere with `md-render.nvim`.
-
-## 14. Dependencies and External Tool Management
-
-### 14.1 Dependency classification
-
-| Dependency | Type | Required capability |
-|---|---|---|
-| Marksman | External executable | Markdown language intelligence |
-| Prettier | External executable and Node.js runtime | Markdown formatting |
-| Node.js | External runtime | Markdown CLI integrations |
-| `markdownlint-cli2` | External Node.js package | Markdown linting |
-| `@frat/markdown-toc` | External Node.js package | TOC generation |
-| Mermaid CLI | External Node.js package | Dedicated Mermaid rendering |
-| Chrome or Chromium | External browser | Mermaid browser rendering |
-| Tree-sitter Markdown parsers | Parser binaries | Syntax parsing and highlighting |
-| `md-render.nvim` | Neovim plugin | Default terminal-native Markdown preview |
-| `render-markdown.nvim` | Optional Neovim plugin | Alternative in-buffer rendering |
-| `markdown-preview.nvim` | Optional Neovim plugin | Browser-based Markdown preview |
-
-D2, archDraw, BudouX, FFmpeg, ffprobe, and ImageMagick are feature-specific optional dependencies.
-
-### 14.2 Windows dependency script
-
-The Markdown dependency script is:
-
-`scripts/core/windows/markdown-deps.ps1`
-
-It checks and optionally installs two global Node.js packages:
-
-- `markdownlint-cli2`
-- `@frat/markdown-toc`
-
-The default mode checks availability.
-
-The explicit installation mode is:
-
-```powershell
-.\scripts\core\windows\markdown-deps.ps1 -InstallMissing
-```
-
-The script:
-
-- Checks the required executables.
-- Checks tool versions.
-- Uses npm for explicit installation.
-- Installs missing packages.
-- Verifies the installed executables.
-- Uses npm's global prefix to refresh the current process's `PATH` when necessary.
-- Does not modify persistent Windows `PATH` settings.
-
-Node.js and npm must already be installed when installation is requested.
-
-The script does not install:
-
-- Node.js or npm.
-- Marksman.
-- Prettier.
-- Mermaid CLI.
-- Chrome or Chromium.
-- Neovim plugins.
-- Tree-sitter parsers.
-- D2.
-- archDraw.
-- BudouX.
-
-### 14.3 Installation policy
-
-External tools remain outside Neovim's plugin configuration.
-
-The configuration must not silently install missing executables.
-
-Use the project's operating-system and tool-management workflows to install and update external dependencies.
-
-The Windows Markdown script is deliberately limited to the two Markdown CLI packages it manages.
-
-### 14.4 Version and environment documentation
-
-Record versions when they materially affect compatibility.
-
-Distinguish:
-
-- Verified versions.
-- Minimum supported versions.
-- Optional dependency versions.
-- Untested platform combinations.
-
-Do not treat a successful executable lookup as proof that every dependent feature works.
-
-For example, finding `mmdc` does not prove that Puppeteer can launch the configured browser.
-
-## 15. Testing and Validation
-
-### 15.1 Validation principles
-
-Validation must distinguish implementation correctness from environment availability and interactive behavior.
-
-A successful module load does not prove that an external executable is installed.
-
-A successful executable lookup does not prove that the tool works.
-
-A successful parser installation does not prove that the renderer handles every syntax feature.
-
-A successful LSP configuration does not prove that the server attaches to the intended buffer.
-
-### 15.2 Automated checks
-
-Use the repository's existing syntax, smoke, and language-pack test infrastructure.
-
-Verify:
-
-- Markdown pack discovery and activation.
-- Parser metadata.
-- Primary and additional parser registration.
-- Formatter metadata collection.
-- Formatter selection.
-- LSP configuration.
-- Lint command registration.
-- Lint configuration validation.
-- Structured diagnostic output.
-- TOC command registration.
-- TOC execution and buffer updates.
-- Mermaid command registration.
-- Mermaid block extraction.
-- Asynchronous request handling.
-- Stale-result protection.
-- Error handling.
-- Temporary-file cleanup.
-- Windows dependency script behavior.
-
-Do not create a parallel validation framework when an existing shared test interface can validate the same contract.
-
-### 15.3 Markdown fixtures
-
-Maintain separate fixture groups.
-
-**CommonMark**
-
-- Headings.
-- Paragraphs.
-- Soft and hard breaks.
-- Lists.
-- List-item continuation.
-- Blockquotes.
-- Blockquote continuation.
-- Nested structures.
-- Code blocks.
-- Links and images.
-- Inline formatting.
-- Autolinks.
-- Raw HTML.
-- Escapes and character references.
-
-**GFM**
-
-- Tables.
-- Task lists.
-- Strikethrough.
-- Bare URL autolinks.
-- Bare email autolinks.
-- Raw HTML filtering.
-
-**CJK**
-
-- Japanese paragraphs.
-- Simplified Chinese paragraphs.
-- Traditional Chinese paragraphs.
-- Mixed CJK and Latin text.
-- Soft breaks.
-- Paragraph boundaries.
-- Punctuation.
-- Kinsoku cases.
-- Narrow display widths.
-
-**Linting**
-
-- Valid documents.
-- Deliberate rule violations.
-- Project rule overrides.
-- Invalid project configuration.
-- Unsupported configuration formats.
-
-**Rendering**
-
-- Paragraphs and soft breaks.
-- Nested lists.
-- Blockquotes.
-- Tables.
-- Links and images.
-- Fenced code blocks.
-- Mermaid.
-- CJK text.
-- Mixed CJK and Latin text.
-- Terminal resizing.
-
-**MDX**
-
-Maintain separate MDX fixtures under the MDX specification.
-
-### 15.4 Interactive checks
-
-Verify:
-
-- Marksman starts and attaches to Markdown buffers.
-- Prettier formats documents through `:Format`.
-- `:MarkdownLint` reports expected diagnostics.
-- `:MarkdownToc` updates unsaved buffer content.
-- Markdown and inline Markdown highlighting work.
-- `md-render.nvim` renders documents in the target terminal.
-- Mermaid diagrams render through the preview workflow where supported.
-- `:MermaidRender` extracts the correct fenced block.
-- SVG output opens through the system opener.
-- Invalid Mermaid source produces actionable errors.
-- Missing dependencies produce actionable diagnostics.
-- Preview activation remains manual.
-- Optional in-buffer renderer behavior remains independent.
-- If `markdown-preview.nvim` is adopted, its browser launch, preview-server lifecycle, buffer refresh, stop behavior, and failure handling are tested independently.
-- CJK joining, wrapping, and kinsoku behavior match the documented regression contract.
-
-### 15.5 Reported validation record
-
-The following implementation and verification work has been reported as completed:
-
-- Markdown language-pack implementation.
-- Centralized language-pack activation.
-- Markdown parser mapping.
-- `markdown` and `markdown_inline` parser installation and use.
-- Markdown syntax highlighting and fenced-code parsing.
-- Marksman native LSP configuration and attachment.
-- Prettier installation and formatting verification.
-- `markdownlint-cli2` configuration and custom JSON formatter.
-- Markdown lint integration through `:MarkdownLint`.
-- Named-buffer project root discovery.
-- Project root discovery when Neovim's working directory is outside the repository.
-- Unsaved-buffer linting.
-- Diagnostic publication.
-- Stale-result handling.
-- Malformed output handling.
-- Missing dependency handling.
-- TOC CLI installation and generation.
-- TOC idempotency.
-- Neovim TOC integration.
-- Mermaid block extraction.
-- Mermaid CLI installation and verification.
-- Explicit Puppeteer browser configuration.
-- SVG generation using Chrome on Windows.
-- `md-render.nvim` interactive validation on Windows with WezTerm.
-- Default renderer acceptance.
-- Windows Markdown dependency script testing.
-- Manual preview mappings.
-- Manual command-based workflow.
-
-The reported environment included:
-
-- Neovim `0.12.6`.
-- WezTerm `20240203-110809-5046fc22`.
-- Mermaid CLI `12.2.0`.
-- Chrome at `C:\Program Files\Google\Chrome\Application\chrome.exe`.
-- `@frat/markdown-toc` `1.3.0`.
-
-These are reported validation results, not a claim that every check was rerun during this document revision.
-
-### 15.6 Compatibility regression work
-
-Keep the following compatibility cases in the active regression scope:
-
-1. CommonMark soft-break handling.
-2. Paragraph continuation inside list items.
-3. Paragraph continuation inside blockquotes.
-4. CJK-aware paragraph joining without unintended spaces.
-5. CJK-aware line wrapping.
-6. Japanese kinsoku behavior.
-7. Mixed CJK and Latin text.
-8. Marksman behavior on representative Markdown documents.
-
-For each case, retain a reproducible fixture and a clearly defined expected result.
-
-Do not mark a case as passing solely because the plugin loads or a preview opens.
-
-The current compatibility exploration should continue as maintenance work without changing the completed Stage 13 status.
-
-### 15.7 Platform coverage
-
-The reported interactive validation primarily covers Windows with Neovim and WezTerm.
-
-Do not claim macOS or Linux rendering compatibility until the relevant workflows have been tested on those platforms.
-
-Keep platform-specific dependencies and limitations documented separately.
-
-### 15.8 Failure behavior
-
-Tests must distinguish missing optional dependencies from broken core configuration.
-
-Examples:
-
-- Missing Marksman must not be reported as successful server startup.
-- Missing Prettier must produce actionable formatting feedback.
-- Missing `markdownlint-cli2` must produce an actionable linting error.
-- Invalid project lint configuration must stop lint execution and explain the problem.
-- Missing Node.js must prevent Node-based CLI execution.
-- Missing Mermaid CLI must produce an actionable error.
-- Missing or invalid browser configuration must be reported.
-- Mermaid rendering failure must not modify the Markdown source.
-- Stale asynchronous results must not overwrite newer buffer state.
-- Missing optional rendering dependencies must not prevent ordinary Markdown editing.
-
-## 16. Documentation Requirements
-
-### 16.1 `docs/architecture/markdown-linting.md`
-
-Keep linting-specific architecture and implementation details in the dedicated linting document.
-
-It should describe:
-
-- The HETFS lint baseline.
-- Project-level rule overrides.
-- Configuration validation.
-- Structured JSON diagnostics.
-- Neovim integration.
-- Error handling.
-- Testing.
-
-The Markdown support document should summarize linting responsibilities without duplicating the entire linting specification.
-
-### 16.2 `docs/architecture/mdx-support.md`
-
-Keep MDX separate from Markdown.
-
-MDX has its own:
-
-- Language pack.
-- Language server.
-- Formatter.
-- Parser.
-- Dependencies.
-- Configuration.
-- Compatibility requirements.
-
-Markdown plugins must not be assumed to provide complete MDX support.
-
-### 16.3 `docs/architecture/plugin-inventory.md`
-
-Keep plugin admission and dependency decisions synchronized with the implementation.
-
-Record:
-
-- `md-render.nvim` as the accepted default terminal renderer.
-- `render-markdown.nvim` as an optional in-buffer alternative.
-- `markdown-preview.nvim` as an optional browser-preview extension, not currently configured or installed.
-- Exact plugin revisions where recorded.
-- Relevant compatibility evidence.
-- The separation between Neovim plugins and external executables.
-
-Do not list an optional candidate as installed or accepted merely because it appears in this document.
-
-### 16.4 Dependency documentation
-
-Keep external installation and verification instructions synchronized with:
-
-- `scripts/core/windows/markdown-deps.ps1`.
-- Marksman.
-- Prettier.
-- Node.js and npm.
-- `markdownlint-cli2`.
-- `@frat/markdown-toc`.
-- Mermaid CLI.
-- Chrome or Chromium.
-- Tree-sitter parser requirements.
-- Optional renderer dependencies.
-
-Document only verified platform-specific requirements.
-
-### 16.5 Roadmap
-
-Stage 13 remains complete.
-
-Do not reopen the stage because of ongoing compatibility regression work.
-
-Future Markdown changes should follow the current project roadmap and introduce a new implementation stage only when the scope justifies it.
-
-## 17. Maintenance Priorities
-
-The implementation is complete, but its dependencies and compatibility requirements need ongoing maintenance.
-
-Priorities:
-
-1. Preserve the current Markdown language-pack architecture.
-2. Keep shared parser and formatter metadata valid.
-3. Retain Marksman attachment regression checks.
-4. Retain Prettier formatting regression checks.
-5. Retain lint configuration and diagnostic regression checks.
-6. Retain TOC generation and buffer-safety regression checks.
-7. Retain Mermaid process and output-safety regression checks.
-8. Maintain `md-render.nvim` compatibility fixtures.
-9. Continue CommonMark and GFM regression coverage.
-10. Continue CJK paragraph, wrapping, and kinsoku regression coverage.
-11. Keep optional dependencies separate from the core workflow.
-12. Keep supporting documentation aligned with verified implementation changes.
-
-Avoid introducing new dependencies without a demonstrated requirement.
-
-Do not replace an accepted component merely because an alternative offers additional features. Evaluate alternatives against the current requirements, compatibility evidence, dependency cost, and maintenance burden.
-
-## 18. Acceptance and Maintenance Criteria
-
-### 18.1 Core Markdown support
-
-**Status: Complete.**
-
-The core Markdown language-pack implementation provides:
-
-- Centralized activation.
-- Tree-sitter parser metadata.
-- Marksman native LSP integration.
-- Prettier formatting through Conform.
-- `markdownlint-cli2` integration.
-- TOC generation.
-- Dedicated Mermaid rendering.
-- Explicit dependency management.
-- Manual user-facing workflows.
-
-The completed status is preserved unless a regression or architectural change requires reopening a specific implementation.
-
-### 18.2 Default renderer
-
-**Status: Accepted.**
-
-`md-render.nvim` is the default in-editor renderer.
-
-Its acceptance is based on the reported Windows and WezTerm validation.
-
-Its ongoing regression contract includes:
-
-- CommonMark soft breaks.
-- List continuation.
-- Blockquote continuation.
-- CJK paragraph joining.
-- CJK line wrapping.
-- Japanese kinsoku behavior.
-- Inline Mermaid rendering where supported.
-- Explicit preview activation.
-- No silent dependency installation.
-
-### 18.3 Dedicated Mermaid workflow
-
-**Status: Implemented.**
-
-The dedicated `:MermaidRender` command provides standalone SVG rendering.
-
-Its maintenance contract includes:
-
-- Correct fenced-block extraction.
-- Explicit executable and browser discovery.
-- Puppeteer configuration.
-- SVG generation.
-- System opening.
-- Source-buffer preservation.
-- Actionable failure reporting.
-- Request lifecycle and cleanup safety.
-
-The dedicated command and the renderer's internal Mermaid workflow remain separate.
-
-### 18.4 Linting
-
-**Status: Implemented.**
-
-The linting integration provides:
-
-- A HETFS baseline.
-- Validated project-level rule overrides.
-- Structured JSON diagnostics.
-- Unsaved-buffer input.
-- Asynchronous execution.
-- Stale-result protection.
-- Explicit manual invocation.
-
-### 18.5 TOC generation
-
-**Status: Implemented.**
-
-The TOC integration provides:
-
-- Explicit marker validation.
-- Current-buffer input.
-- Asynchronous execution.
-- Safe buffer updates.
-- Idempotent generation.
-- Temporary-file cleanup.
-- No automatic saving.
-
-### 18.6 Optional rendering plugins
-
-**Status: Optional.**
-
-Two independent alternatives are documented:
-
-- `render-markdown.nvim` is an optional in-buffer renderer.
-- `markdown-preview.nvim` is an optional browser-preview extension and is not currently configured or installed.
-
-Neither replaces the accepted `md-render.nvim` baseline. Any future adoption must document the plugin revision, dependencies, compatibility, configuration, keymaps, lifecycle behavior, and impact on the existing renderer. Adding either plugin to the active configuration or lockfile requires a separate implementation decision.
-
-### 18.7 Optional diagram formats
-
-**Status: Optional.**
-
-D2 and archDraw must remain independent of the baseline Mermaid workflow.
-
-Their admission requires demonstrated requirements, explicit dependency management, compatibility validation, and a documented decision.
-
-### 18.8 Compatibility maintenance
-
-**Status: Ongoing regression work.**
-
-CommonMark, list continuation, blockquote continuation, CJK paragraph joining, CJK wrapping, and kinsoku behavior remain explicit maintenance requirements.
-
-Ongoing regression testing does not change the completed Stage 13 status.
-
-## 19. References
-
-### Markdown specifications
-
-- CommonMark: https://spec.commonmark.org/current/
-- GitHub Flavored Markdown: https://github.github.com/gfm/
-- cmark: https://github.com/commonmark/cmark
-
-### Language intelligence and formatting
-
-- Marksman: https://github.com/artempyanykh/marksman
-- Prettier: https://prettier.io/docs
-- markdownlint-cli2: https://github.com/DavidAnson/markdownlint-cli2
-- markdownlint-cli2 configuration schema: https://github.com/DavidAnson/markdownlint-cli2/blob/main/schema/markdownlint-cli2-config-schema.json
-
-### Table of contents
-
-- `@frat/markdown-toc`: https://www.npmjs.com/package/@frat/markdown-toc
-
-### Rendering
-
-- md-render.nvim: https://github.com/delphinus/md-render.nvim
-- render-markdown.nvim: https://github.com/MeanderingProgrammer/render-markdown.nvim
-- markdown-preview.nvim: https://github.com/iamcco/markdown-preview.nvim
-
-### Diagram tooling
-
-- Mermaid: https://mermaid.js.org/
-- Mermaid CLI: https://github.com/mermaid-js/mermaid-cli
-- Puppeteer: https://pptr.dev/
-- D2: https://d2lang.com/
-
-### Related project documentation
-
-- Markdown linting: `docs/architecture/markdown-linting.md`
-- MDX support: `docs/architecture/mdx-support.md`
-- Plugin inventory: `docs/architecture/plugin-inventory.md`
-- Dependencies: `docs/architecture/dependencies.md`
-- Roadmap: `docs/architecture/roadmap.md`
-
----
-
-> **Approval is not installation.** Every component must earn its place through a defined responsibility, documented dependency, and reproducible validation.
+| `<leader

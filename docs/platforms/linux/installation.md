@@ -1,128 +1,162 @@
 # Linux and macOS Installation
 
-`nvim-config` requires **Neovim 0.12.0 or later**. The project is under active development.
+`nvim-config` requires **Neovim 0.12.0 or later** and is under active development.
 
-Linux and macOS installation is supported through the Bash installer described below. Windows installation is documented separately in [Windows Installation](win-install.md).
+Linux and macOS installation uses Neovim's standard configuration directory and a manual Git-based setup. The process consists of preparing the required dependencies, backing up any existing configuration, cloning the repository, and starting Neovim.
+
+Windows installation is documented separately in [Windows Installation](../windows/installation.md).
 
 ## Requirements
 
 Before installing, ensure the following tools are available:
 
-- **Bash** — required to run the installer.
 - **Git** — required to clone the repository.
 - **Neovim 0.12.0 or later** — required to use the configuration.
+- **A compatible shell** — required to run the commands below.
 
-Check your installed versions:
+Check the installed versions:
 
 ```bash
-bash --version
 git --version
 nvim --version
 ```
 
 Install any missing dependencies using your operating system's package manager or the relevant official installation instructions.
 
+The configuration may also require external executables for language servers, formatters, linters, debugging, and other integrations. These dependencies are managed separately from the Neovim configuration.
+
+See [External Tools](../../architecture/external-tools.md) for dependency requirements and platform-specific guidance.
+
 ## Installation
 
-### 1. Clone the repository
+### 1. Determine the Neovim configuration directory
 
-```bash
-git clone https://github.com/hetfs/nvim-config.git
-cd nvim-config
+Neovim uses the following default configuration directory:
+
+```text
+~/.config/nvim
 ```
 
-### 2. Make the installer executable
+If `XDG_CONFIG_HOME` is set, the configuration directory is resolved relative to it:
 
-```bash
-chmod +x install.sh
+```text
+$XDG_CONFIG_HOME/nvim
 ```
 
-### 3. Run the installer
+Check the active configuration path:
 
 ```bash
-./install.sh
+printf '%s\n' "${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
 ```
 
-The installer performs the following operations:
+Use this path for the remaining installation steps.
 
-1. Checks the required commands and Neovim version.
-2. Clones the repository into a temporary staging directory.
-3. Validates the cloned repository by checking for `init.lua` and Git metadata.
-4. Removes the cloned `.git` directory.
-5. Preserves existing backups temporarily.
-6. Renames existing configuration and runtime-data directories when present.
-7. Activates the new configuration.
-8. Removes previous backups after successful activation.
+### 2. Back up an existing configuration
 
-The existing configuration is not modified until the repository has been cloned and validated.
+If the configuration directory already exists, preserve it before installing the new configuration.
 
-## Installation options
-
-### Skip runtime-data backup
-
-To leave the existing Neovim runtime-data directory untouched, use:
+For example:
 
 ```bash
-./install.sh --skip-runtime-data-backup
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
+BACKUP_DIR="${CONFIG_DIR}.bak"
+
+if [ -e "$CONFIG_DIR" ]; then
+    if [ -e "$BACKUP_DIR" ]; then
+        printf 'Backup already exists: %s\n' "$BACKUP_DIR"
+        exit 1
+    fi
+
+    mv "$CONFIG_DIR" "$BACKUP_DIR"
+fi
 ```
 
-This option skips runtime-data backup and replacement. The configuration installation still proceeds normally.
+This renames the existing configuration directory instead of deleting or overwriting it.
 
-### Use a different repository
+If the backup path already exists, inspect it before proceeding. Do not overwrite an existing backup without confirming that its contents are no longer needed.
 
-To install from another Git repository:
+### 3. Clone the repository
+
+Clone the project directly into Neovim's configuration directory:
 
 ```bash
-./install.sh --repository "https://github.com/hetfs/nvim-config.git"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
+
+git clone https://github.com/hetfs/nvim-config.git "$CONFIG_DIR"
 ```
 
-### Display help
+Verify that the repository contains the expected entry point:
 
 ```bash
-./install.sh --help
+test -f "$CONFIG_DIR/init.lua" \
+    && printf 'Configuration entry point found.\n'
 ```
 
-## Installation paths and backups
+If cloning fails or the expected file is missing, inspect the destination before attempting another clone.
 
-The installer follows the XDG Base Directory environment variables when they are set.
+### 4. Optionally remove Git metadata
 
-| Purpose | Default path |
-|---|---|
-| Configuration | `~/.config/nvim` |
-| Configuration backup | `~/.config/nvim.bak` |
-| Runtime data | `~/.local/share/nvim` |
-| Runtime-data backup | `~/.local/share/nvim.bak` |
+The cloned directory includes its `.git` metadata, allowing you to update the configuration later using Git.
 
-When `XDG_CONFIG_HOME` or `XDG_DATA_HOME` is set, the corresponding paths are resolved relative to those directories instead.
+If you want a standalone configuration without repository history or Git remotes, remove the metadata:
 
-### Backup behavior
+```bash
+rm -rf "$CONFIG_DIR/.git"
+```
 
-The installer uses directory renames rather than copying existing directories.
+This step is optional.
 
-- Existing `nvim` configuration is renamed to `nvim.bak`.
-- Existing runtime data is renamed to `nvim.bak` in the runtime-data directory's parent.
-- Only one regular backup is retained for each directory.
-- Previous backups are preserved temporarily until the new installation succeeds.
-- If installation fails during activation, the installer attempts to restore the previous directories.
-- Previous backups are removed only after successful activation.
+Removing `.git` prevents normal Git-based updates and repository operations from that configuration directory. Keep the metadata if you intend to maintain or update the configuration through Git.
 
-Rollback is best effort. If a filesystem operation fails during installation or recovery, inspect the reported paths before manually changing or removing directories.
+### 5. Start Neovim
 
-## Start Neovim
-
-After successful installation, start Neovim:
+Launch Neovim:
 
 ```bash
 nvim
 ```
 
-The configuration is installed in the standard Neovim configuration directory.
+Neovim loads the configuration from its standard configuration directory.
+
+Check the startup output for errors and verify that the configuration initializes as expected.
+
+## Installation paths
+
+The configuration follows the XDG Base Directory environment variable when it is set.
+
+| Purpose | Default path |
+|---|---|
+| Neovim configuration | `~/.config/nvim` |
+| Configuration backup | `~/.config/nvim.bak` |
+| Neovim runtime data | `~/.local/share/nvim` |
+| Neovim state | `~/.local/state/nvim` |
+| Neovim cache | `~/.cache/nvim` |
+
+When `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, or `XDG_CACHE_HOME` is set, the corresponding paths are resolved relative to those directories.
+
+The manual installation process replaces only the configuration directory. It does not automatically back up, replace, or remove Neovim's runtime-data, state, or cache directories.
+
+## Updating the configuration
+
+If the configuration was cloned with Git metadata, update it from the repository directory:
+
+```bash
+cd "${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
+
+git pull --ff-only
+```
+
+The `--ff-only` option prevents Git from creating an unexpected merge commit when the local branch has diverged from its upstream branch.
+
+If the update cannot be fast-forwarded, inspect the local changes and repository history before proceeding.
+
+If `.git` was removed during installation, use the manual backup and clone procedure to replace the configuration.
 
 ## Troubleshooting
 
 ### Neovim version is too old
 
-The installer requires Neovim 0.12.0 or later.
+The configuration requires Neovim 0.12.0 or later.
 
 Check the installed version:
 
@@ -130,7 +164,7 @@ Check the installed version:
 nvim --version
 ```
 
-Upgrade Neovim before running the installer again.
+Upgrade Neovim using an appropriate installation method for your operating system before starting the configuration.
 
 ### Git is not installed
 
@@ -144,41 +178,68 @@ Install Git using your operating system's package manager or the official Git in
 
 ### Permission denied
 
-If the installer is not executable, run:
+Check the permissions of the configuration directory and its parent:
 
 ```bash
-chmod +x install.sh
+ls -ld "${XDG_CONFIG_HOME:-$HOME/.config}"
 ```
 
-Then execute:
+Ensure that your user has permission to create and modify the configuration directory.
+
+Avoid running the Neovim configuration installation with `sudo`. It should normally be installed under your user account.
+
+### Configuration directory already exists
+
+If the destination already exists, inspect it before cloning:
 
 ```bash
-./install.sh
+ls -la "${XDG_CONFIG_HOME:-$HOME/.config}/nvim"
 ```
 
-### Another installation may already be running
+If it contains an existing configuration, back it up or move it to another location before proceeding.
 
-The installer creates a lock directory at:
+Do not delete the directory unless you have confirmed that its contents are no longer needed.
 
-```text
-~/.config/nvim-install.lock
+### Git clone fails
+
+Check network connectivity and repository access:
+
+```bash
+git ls-remote https://github.com/hetfs/nvim-config.git
 ```
 
-The location follows `XDG_CONFIG_HOME` when configured.
+If the destination directory was partially created by a failed clone, inspect it before removing or reusing it.
 
-If the installer reports that the lock already exists, verify that another installation is not running before removing a stale lock directory.
+### Neovim reports startup errors
 
-### Installation fails
+Start Neovim normally:
 
-The installer attempts to restore existing configuration and runtime-data directories when activation fails.
+```bash
+nvim
+```
 
-Check the terminal output for recovery warnings and inspect the configuration and backup paths before retrying.
+Inspect the reported errors and identify whether they originate from:
 
-Do not remove backup or transaction directories until you have confirmed that the previous configuration and runtime data are safe.
+- Configuration loading.
+- Missing plugins.
+- Missing external executables.
+- Unsupported Neovim APIs.
+- Language-server or formatter initialization.
+
+Check the relevant documentation before installing or changing dependencies.
+
+### External tools are missing
+
+The configuration does not automatically install all external tools during startup.
+
+Install the required executables separately and ensure they are available on `PATH`.
+
+See [External Tools](../../architecture/external-tools.md) for the project's dependency-management approach.
 
 ## Related documentation
 
-- [Windows Installation](win-install.md)
-- [Dependencies](dependencies.md)
-- [Architecture](../architecture.md)
-- [Roadmap](roadmap.md)
+- [Windows Installation](../windows/installation.md)
+- [Windows Configuration](../windows/configuration.md)
+- [External Tools](../../architecture/external-tools.md)
+- [Architecture](../../architecture/architecture.md)
+- [Roadmap](../../architecture/roadmap.md)

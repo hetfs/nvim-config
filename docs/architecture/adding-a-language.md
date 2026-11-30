@@ -4,11 +4,11 @@ This guide defines the standard process for integrating a new programming langua
 
 The objective is to make language support predictable, modular, and consistent with the project's native-first architecture.
 
-**Core principle:** Add only the configuration required by the language. Reuse existing infrastructure before introducing new modules, dependencies, or abstractions.
+> **Core principle:** Add only the configuration required by the language. Reuse existing infrastructure before introducing new modules, dependencies, or abstractions.
 
 ## 1. Architecture and ownership
 
-Language support is distributed across existing project modules. Each module has a specific responsibility.
+Language support is distributed across existing project modules. Each module has a defined responsibility.
 
 | Component | Responsibility |
 |---|---|
@@ -18,7 +18,7 @@ Language support is distributed across existing project modules. Each module has
 | `lua/config/keymaps.lua` | Central ownership of user-facing keymaps and language workflows |
 | `lua/config/autocmds.lua` | Buffer-specific configuration and workflow registration |
 | `lua/config/lsp.lua` | Shared native LSP attachment behavior |
-| `lua/plugins/lsp.lua` | Installation of nvim-lspconfig server definitions |
+| `lua/plugins/lsp.lua` | Installation of `nvim-lspconfig` server definitions |
 | `lua/plugins/treesitter.lua` | Tree-sitter parser registration and installation |
 | `lua/config/format.lua` | Formatter resolution and formatting policy |
 | `lua/plugins/conform.lua` | Conform plugin setup |
@@ -29,57 +29,63 @@ Language support is distributed across existing project modules. Each module has
 2. Shared infrastructure belongs in `lua/config/` or `lua/plugins/`, according to its responsibility.
 3. User-facing keymaps remain centralized in `lua/config/keymaps.lua`.
 4. Language packs must not duplicate shared LSP attachment behavior.
-5. External tools must not be installed automatically by language packs.
-6. Do not introduce a new abstraction when an existing module already provides the required functionality.
+5. Language packs must not install external tools automatically.
+6. Existing infrastructure must be reused when it already provides the required functionality.
+7. New abstractions require a demonstrated architectural need.
 
 ## 2. Understand the language-pack contract
 
-The language registry discovers files in `lua/langs/` automatically.
+The language registry automatically discovers language-pack files in `lua/langs/`.
 
 A language pack:
 
-- Must have a filename matching its language name.
+- Must use a filename corresponding to its language name.
 - Must return a Lua table.
-- May declare metadata.
+- May declare metadata supported by the registry.
 - May implement an optional `setup()` function.
-- Must be explicitly enabled in `lua/config/languages.lua`.
+- Must be explicitly enabled through `lua/config/languages.lua` before initialization.
 
-The registry provides two important operations:
+The registry exposes two primary operations:
 
 - `require("langs").setup()` initializes enabled language packs.
 - `require("langs").collect(field)` aggregates metadata from enabled language packs.
 
-Metadata keys must have exactly one owning language pack. Duplicate ownership causes an error.
+Metadata keys must have exactly one owning language pack. Duplicate ownership is treated as an error.
 
-Metadata-only packs do not need a `setup()` function.
+Metadata-only packs do not require a `setup()` function.
+
+**Discovery does not imply activation.** A language pack may exist in the repository without being enabled.
 
 ## 3. Step 1: Inspect existing implementations
 
-Before creating a language pack:
+Before creating a language pack, inspect the existing architecture.
 
-1. Inspect a language pack with similar requirements.
-2. Review the current language registry.
-3. Inspect the formatter configuration.
+1. Review a language pack with similar requirements.
+2. Inspect the language registry and its metadata contract.
+3. Review formatter configuration and resolution.
 4. Inspect Tree-sitter integration.
-5. Review existing LSP configuration and attachment behavior.
+5. Review LSP configuration and shared attachment behavior.
 6. Review language workflow conventions in `config.keymaps`.
-7. Inspect the relevant autocmd registrations.
+7. Inspect relevant autocmd registrations.
+8. Check whether existing plugins or native Neovim features already provide the required behavior.
 
 Prefer an existing implementation with similar characteristics.
 
-For example:
+Examples:
 
-- A language with only formatting and Tree-sitter support may need no custom workflow.
-- A language with an LSP server may need a small `setup()` function.
-- A language with build and test commands may need buffer-local workflow mappings.
+- A language requiring only formatting and Tree-sitter support may need no custom initialization.
+- A language requiring an LSP server may need a small `setup()` function.
+- A language requiring build and test commands may need buffer-local workflow mappings.
 
-Do not copy an entire language pack without understanding which parts are actually necessary.
+Do not copy an entire language pack without understanding which parts are necessary.
 
 ## 4. Step 2: Create the language pack
 
 Create:
 
-`lua/langs/<language>.lua`
+```text
+lua/langs/<language>.lua
+```
 
 A metadata-only language pack can follow this structure:
 
@@ -97,19 +103,19 @@ return {
 }
 ```
 
-Only include metadata supported by the current registry and consumed by the relevant integration.
+Only declare metadata supported by the current registry and consumed by the corresponding integration.
 
-For example, the existing registry supports:
+The existing registry supports:
 
 - `formatters`
 - `parser_by_filetype`
 - `parser_dependencies_by_filetype`
 
-Do not add arbitrary metadata fields without first establishing a consumer and a clear ownership contract.
+Do not introduce arbitrary metadata fields without first establishing their consumer and ownership contract.
 
 ### Optional setup function
 
-When language-specific initialization is required, add `setup()`:
+When language-specific initialization is required, add a `setup()` function:
 
 ```lua
 local M = {}
@@ -121,15 +127,17 @@ end
 return M
 ```
 
-Use this function for language-specific setup such as native LSP activation.
+Use this function for language-specific initialization, such as native LSP activation.
 
-Do not put shared configuration or unrelated workflow implementations in this function.
+Keep it focused. Do not place shared configuration or unrelated workflow implementations inside the function.
 
 ## 5. Step 3: Enable the language pack
 
 Edit:
 
-`lua/config/languages.lua`
+```text
+lua/config/languages.lua
+```
 
 Add an explicit activation entry:
 
@@ -140,11 +148,11 @@ packs = {
 }
 ```
 
-The registry only initializes explicitly enabled packs.
+The registry initializes only explicitly enabled packs.
 
-Use `false` when a pack should be available in the repository but disabled by default.
+Use `false` when a pack should remain available in the repository but disabled by default.
 
-Do not modify `lua/langs/init.lua` to register a new language. Automatic discovery is already implemented.
+Do not modify `lua/langs/init.lua` to register the new language. Automatic discovery is already implemented.
 
 ## 6. Step 4: Configure native LSP when needed
 
@@ -156,7 +164,7 @@ The project uses:
 - Neovim's native LSP API for configuration and activation.
 - `lua/config/lsp.lua` for shared attachment behavior.
 
-A typical language pack can enable a server directly:
+A language pack can enable a server directly:
 
 ```lua
 local M = {}
@@ -168,14 +176,20 @@ end
 return M
 ```
 
-Before using a server:
+Before enabling a server:
 
-1. Confirm that its definition exists in the installed nvim-lspconfig version.
-2. Confirm the server executable is available on `PATH`.
-3. Check whether its default configuration is sufficient.
-4. Add custom configuration only when there is a demonstrated requirement.
+1. Confirm that its definition exists in the installed `nvim-lspconfig` version.
+2. Confirm that the server executable is available on `PATH`.
+3. Check whether the default server configuration is sufficient.
+4. Add custom configuration only when a demonstrated requirement exists.
 
-Do not use the legacy `require("lspconfig").server.setup()` interface.
+Use Neovim's native LSP configuration and activation APIs.
+
+Do not use the legacy interface:
+
+```lua
+require("lspconfig").example_server.setup({})
+```
 
 Do not create a custom file under `lua/lsp/servers/` simply because a language is new.
 
@@ -203,17 +217,21 @@ The formatter identifier must match the corresponding Conform formatter definiti
 
 The existing formatting architecture provides:
 
-- Language-pack defaults.
+- Language-pack formatter defaults.
 - User-defined formatter preferences.
-- `preferred`.
-- `stop_after_first`.
-- `formatters_only`.
+- `preferred` formatter selection.
+- `stop_after_first` behavior.
+- `formatters_only` configuration.
 - Manual formatting through `:Format`.
 - Optional format-on-save, disabled by default.
 
 Do not create language-specific formatting logic when the existing Conform integration already supports the formatter.
 
-Do not introduce LSP formatting as an implicit fallback. The project explicitly uses `lsp_format = "never"`.
+Do not introduce LSP formatting as an implicit fallback. The project explicitly uses:
+
+```lua
+lsp_format = "never"
+```
 
 Do not enable format-on-save for a new language without an explicit architectural decision.
 
@@ -229,7 +247,7 @@ return {
 }
 ```
 
-If a filetype requires additional parsers, use the existing dependency metadata:
+When a filetype requires additional parsers, use the existing dependency metadata:
 
 ```lua
 return {
@@ -245,20 +263,20 @@ return {
 }
 ```
 
-The primary parser enables highlighting. Additional parsers are installed as dependencies without being started on the current buffer.
+The primary parser provides the parser mapping for the filetype. Additional parsers are installed as dependencies without being started on the current buffer.
 
 Before declaring a parser:
 
-1. Confirm the parser name used by nvim-treesitter.
+1. Confirm the parser name recognized by the project's Tree-sitter integration.
 2. Confirm the actual Neovim filetype.
 3. Check whether the filetype and parser names differ.
-4. Check whether additional parsers are genuinely required.
+4. Verify that additional parser dependencies are genuinely required.
 
 Do not modify `lua/plugins/treesitter.lua` for ordinary language additions. It already collects metadata from enabled language packs.
 
 ## 9. Step 7: Add language workflows only when justified
 
-Some languages need more than LSP, formatting, and syntax highlighting.
+Some languages require more than LSP, formatting, and syntax highlighting.
 
 Examples include:
 
@@ -269,13 +287,15 @@ Examples include:
 - Running a type checker.
 - Executing language-specific project commands.
 
-Before adding workflows, identify which commands are useful and how they should resolve the project root.
+Before implementing a workflow, identify the required commands, their dependencies, and how they should resolve the project root.
 
 Add user-facing mappings to:
 
-`lua/config/keymaps.lua`
+```text
+lua/config/keymaps.lua
+```
 
-Use a language-specific method following the existing conventions:
+Follow the existing language-specific workflow conventions. For example:
 
 ```lua
 function M.example(bufnr)
@@ -285,29 +305,33 @@ end
 
 Register the method through an appropriate `FileType` autocmd in:
 
-`lua/config/autocmds.lua`
+```text
+lua/config/autocmds.lua
+```
 
 ### Workflow requirements
 
-- Use buffer-local mappings.
+Language workflows must:
+
+- Use buffer-local mappings where appropriate.
 - Provide meaningful descriptions for every mapping.
 - Use argument lists instead of concatenated shell commands.
 - Execute commands from the correct project directory.
 - Prefer asynchronous execution for potentially long-running processes.
 - Capture standard output and standard error.
-- Preserve and report the process exit status.
+- Preserve and report process exit status.
 - Handle missing executables and process startup failures.
 - Avoid blocking Neovim's UI.
 - Respect project-specific configuration files.
 - Never silently install missing tools.
 
-Do not add workflow mappings that duplicate existing native commands or plugin functionality without a clear benefit.
+Do not introduce mappings that duplicate existing native commands or plugin functionality without a clear benefit.
 
 ## 10. Step 8: Handle external dependencies
 
-Language packs configure Neovim. They do not manage the installation of external tools.
+Language packs configure Neovim. They do not manage external tool installation.
 
-Examples of external dependencies include:
+External dependencies may include:
 
 - Language runtimes.
 - Language servers.
@@ -316,22 +340,22 @@ Examples of external dependencies include:
 - Debug adapters.
 - Build tools.
 
-For each required dependency, document:
+For each dependency, document:
 
 1. Its purpose.
 2. Whether it is required or optional.
-3. The command or functionality that depends on it.
+3. Which command or feature depends on it.
 4. How users can verify its availability.
 
-Use the project's established dependency-management architecture when it exists.
+Use the project's established dependency-management architecture when available.
 
 Do not introduce Mason, automatic installation, or a new dependency manifest solely to support one language.
 
-A missing external executable should produce a useful diagnostic rather than an automatic installation attempt.
+A missing external executable should produce a useful diagnostic rather than trigger an automatic installation attempt.
 
 ## 11. Step 9: Add buffer-specific configuration only when necessary
 
-Some languages need buffer-specific settings, such as:
+Some languages require buffer-specific settings, such as:
 
 - Indentation.
 - Folding.
@@ -339,17 +363,23 @@ Some languages need buffer-specific settings, such as:
 - Comment behavior.
 - Language-specific mappings.
 
-Place these settings in the appropriate `FileType` autocmd in `lua/config/autocmds.lua`.
+Place these settings in the appropriate `FileType` autocmd in:
+
+```text
+lua/config/autocmds.lua
+```
 
 Keep the configuration focused.
 
-Do not create an autocmd merely to repeat settings already handled by Neovim or an existing plugin.
+Do not create an autocmd merely to repeat behavior already handled by Neovim or an existing plugin.
 
 ## 12. Step 10: Validate the integration
 
 Validation must cover the actual behavior introduced by the language pack.
 
 ### Static validation
+
+Verify that:
 
 - Lua syntax checks pass.
 - Formatting checks pass.
@@ -360,7 +390,7 @@ Validation must cover the actual behavior introduced by the language pack.
 
 ### LSP validation
 
-When LSP is enabled:
+When LSP is enabled, verify that:
 
 - The server executable is available.
 - Neovim recognizes the server configuration.
@@ -370,17 +400,17 @@ When LSP is enabled:
 
 ### Formatting validation
 
-When a formatter is configured:
+When a formatter is configured, verify that:
 
 - The formatter executable is available.
 - Conform recognizes the formatter.
 - Manual `:Format` works.
 - The formatter produces valid output.
-- User preferences still resolve correctly.
+- User-defined formatter preferences resolve correctly.
 
 ### Tree-sitter validation
 
-When a parser is configured:
+When a parser is configured, verify that:
 
 - The parser mapping is correct.
 - The parser can be installed.
@@ -390,18 +420,18 @@ When a parser is configured:
 
 ### Workflow validation
 
-When workflows are introduced:
+When language workflows are introduced, verify that:
 
 - Commands run from the intended directory.
 - Project-root detection works.
 - Standard output and standard error are captured.
 - Exit codes are preserved.
-- Missing executables are handled.
+- Missing executables are handled correctly.
 - Failure cases do not block Neovim.
 
 ### Smoke tests
 
-Add or update smoke coverage according to the project's current smoke-test architecture.
+Add or update smoke-test coverage according to the project's existing test architecture.
 
 Do not bypass the existing modularization effort or introduce a separate test runner for one language.
 
@@ -421,24 +451,24 @@ Document the language's:
 - Project-specific configuration requirements.
 - Known limitations.
 
-Keep implementation documentation consistent with actual code.
+Keep documentation consistent with the actual implementation.
 
-Do not document features that have not been implemented and validated.
+Do not document features that have not been implemented and validated. Clearly identify planned or incomplete functionality.
 
 ## 14. Files that normally change
 
-A typical integration should touch only the files needed for its capabilities.
+A typical integration should modify only the files required by its capabilities.
 
 | File | When to modify |
 |---|---|
 | `lua/langs/<language>.lua` | Every new language pack |
-| `lua/config/languages.lua` | Every language that should be enabled |
-| `lua/config/keymaps.lua` | Only when adding language workflows |
-| `lua/config/autocmds.lua` | Only when adding buffer-specific behavior |
-| `docs/architecture/` | When adding or updating architectural guidance |
-| Tests or smoke suites | According to the current test architecture |
+| `lua/config/languages.lua` | When the pack should be enabled |
+| `lua/config/keymaps.lua` | When adding language workflows |
+| `lua/config/autocmds.lua` | When adding buffer-specific behavior |
+| `docs/languages/` | When documenting the language integration |
+| Tests or smoke suites | When adding or extending test coverage |
 
-Normally, these files should remain unchanged:
+The following shared files should normally remain unchanged:
 
 - `init.lua`
 - `lua/langs/init.lua`
@@ -447,11 +477,11 @@ Normally, these files should remain unchanged:
 - `lua/plugins/lsp.lua`
 - `lua/plugins/treesitter.lua`
 
-Change shared infrastructure only when the new language exposes a genuine limitation in the existing contract.
+Modify shared infrastructure only when the new language exposes a genuine limitation in the existing contract.
 
 ## 15. Definition of done
 
-A language integration is complete when:
+A language integration is complete when all applicable requirements are satisfied:
 
 - [ ] The language pack follows the registry contract.
 - [ ] The pack is explicitly enabled or intentionally disabled.
@@ -464,23 +494,25 @@ A language integration is complete when:
 - [ ] Static validation passes.
 - [ ] Relevant behavior has been tested.
 - [ ] Documentation matches the implementation.
-- [ ] No unnecessary shared abstractions or duplicated logic were introduced.
+- [ ] No unnecessary shared abstractions or duplicated logic have been introduced.
 
 ## 16. Architectural principles to preserve
 
-Every new language integration must respect these project principles:
+Every new language integration must respect these principles:
 
-1. **Native first:** Prefer Neovim's native capabilities and APIs.
+1. **Native first:** Prefer Neovim's built-in capabilities and APIs.
 2. **Explicit activation:** A discovered language pack is not automatically enabled.
-3. **Modular ownership:** Each component owns a clearly defined responsibility.
-4. **Minimum installation:** Add only the dependencies required for the requested functionality.
+3. **Modular ownership:** Each component has a clearly defined responsibility.
+4. **Minimum installation:** Add only dependencies required by the intended functionality.
 5. **No silent installation:** External tools remain outside the language-pack lifecycle.
-6. **Deterministic behavior:** Pack discovery, metadata ownership, and configuration resolution must remain predictable.
+6. **Deterministic behavior:** Discovery, metadata ownership, and configuration resolution must remain predictable.
 7. **Shared infrastructure:** Reuse central LSP, formatting, Tree-sitter, and workflow infrastructure.
 8. **Incremental development:** Add one capability at a time and validate it.
 9. **Evidence-based configuration:** Introduce custom behavior only when a concrete requirement justifies it.
-10. **Documentation and testing:** Treat both as part of the integration, not as optional cleanup.
+10. **Documentation and testing:** Treat both as part of the integration, not optional cleanup.
 
 ---
 
 **Final rule:** A new language should extend the existing architecture, not create a parallel architecture.
+
+

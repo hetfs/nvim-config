@@ -15,7 +15,7 @@ Its architecture prioritizes:
 
 > **Minimum installation. Compose the rest.**
 
-The objective is to maintain a configuration that remains understandable as it grows. Each architectural layer has a defined responsibility, and implementation status is kept distinct from successful loading, behavioral verification, and formal stage completion.
+The objective is to maintain a configuration that remains understandable as it grows. Each architectural layer has a defined responsibility. Implementation status is kept distinct from successful loading, behavioral verification, and formal stage completion.
 
 ## Design Principles
 
@@ -32,7 +32,7 @@ Examples include:
 - `vim.pack` for plugin management.
 - Native APIs for interacting with buffers, windows, and other editor state.
 
-External plugins should be introduced when they provide a meaningful capability that justifies their maintenance cost and dependencies.
+External plugins should be introduced only when they provide a meaningful capability that justifies their maintenance cost and dependencies.
 
 Using a plugin does not automatically justify introducing another abstraction around functionality Neovim already provides.
 
@@ -48,6 +48,8 @@ A documented candidate is not necessarily approved, installed, initialized, or v
 
 Plugin provisioning and plugin initialization are separate concerns. A provisioned plugin must not be assumed operational until its setup and required behavior have been verified.
 
+See [Plugin Policy](../plugins/plugin-policy.md) and [Plugin Inventory](../plugins/plugin-inventory.md).
+
 ### 3. Modular configuration
 
 Configuration responsibilities are separated into focused Lua modules.
@@ -58,7 +60,7 @@ Configuration responsibilities are separated into focused Lua modules.
 - `lua/langs/` contains project-owned language packs and language-specific extensions.
 - `lua/lsp/` contains server-specific configuration.
 - `scripts/` contains project validation, testing, and platform-specific tooling.
-- `docs/` contains architecture, decisions, maintenance, plugin, and installation documentation.
+- `docs/` contains architecture, decisions, maintenance, language, plugin, and platform documentation.
 
 Modules should have clear responsibilities, avoid unnecessary coupling, and remain independently understandable and testable.
 
@@ -84,7 +86,7 @@ The configuration is developed through an authoritative 31-stage roadmap maintai
 
 Each stage defines its scope, implementation requirements, dependencies, and validation expectations.
 
-Work should remain within the active stage until its implementation and required checks are complete.
+Work should follow the active stage's scope and dependencies. Independent work may proceed where the roadmap permits, but implementation must not be confused with stage completion.
 
 Stage status must distinguish:
 
@@ -106,6 +108,8 @@ Tools such as language servers, formatters, linters, debuggers, Git utilities, a
 The project does not adopt Mason as its default external-tool installation mechanism.
 
 `vim.pack` manages Neovim plugins. It does not replace operating-system package management or the project's external dependency provisioning scripts.
+
+See [External Tools](external-tools.md).
 
 ### 7. Explicit state changes
 
@@ -154,7 +158,9 @@ nvim-config/
 ├── docs/
 │   ├── architecture/
 │   ├── decisions/
+│   ├── languages/
 │   ├── maintenance/
+│   ├── platforms/
 │   └── plugins/
 └── scripts/
     ├── fixtures/
@@ -165,7 +171,7 @@ nvim-config/
     └── windows/
 ```
 
-The tree above highlights the architectural boundaries. It is not an exhaustive inventory of individual modules or scripts.
+The tree highlights architectural boundaries. It is not an exhaustive inventory of individual modules or scripts.
 
 ## Startup Architecture
 
@@ -251,7 +257,7 @@ The project uses Neovim's native `vim.pack` API.
 
 The directory contains individual plugin configuration modules and a dedicated `neotest/` subdirectory for its related configuration.
 
-Examples of the current plugin configuration areas include:
+Current plugin configuration areas include:
 
 - **Completion:** `blink.cmp`, `blink-edit`, `friendly-snippets`, and `mini.pairs`.
 - **LSP:** `nvim-lspconfig` and `lazydev.nvim`.
@@ -267,16 +273,16 @@ This list describes configuration areas represented in the repository. It does n
 
 Specific architectural boundaries include:
 
-- **Gitsigns:** supplies Git change indicators and hunk-related workflows. User-facing mappings are registered through the central keymap module.
-- **project.nvim:** supplies project root detection and project navigation.
-- **mini.nvim:** is installed once as a shared repository; individual Mini modules are configured according to their respective stages.
-- **mini.sessions:** provides explicit session operations through the shared Mini installation.
-- **Snacks:** uses the established shared setup path, with feature-specific configuration separated where appropriate.
-- **Snacks Picker and fzf-lua:** remain independent tools with their own configuration and mappings.
-- **nvim-lspconfig:** supplies maintained language-server definitions.
-- **lazydev.nvim:** provides Lua development context through its dedicated plugin module.
-- **CodeCompanion:** provides AI-assisted development functionality through its dedicated plugin configuration.
-- **DAP plugins:** provide debugging capabilities through the shared DAP architecture and language-specific integrations.
+- **Gitsigns:** Supplies Git change indicators and hunk-related workflows. User-facing mappings are registered through the central keymap module.
+- **project.nvim:** Supplies project root detection and project navigation.
+- **mini.nvim:** Is installed once as a shared repository; individual Mini modules are configured according to their respective stages.
+- **mini.sessions:** Provides explicit session operations through the shared Mini installation.
+- **Snacks:** Uses the established shared setup path, with feature-specific configuration separated where appropriate.
+- **Snacks Picker and fzf-lua:** Remain independent tools with their own configuration and mappings.
+- **nvim-lspconfig:** Supplies maintained language-server definitions.
+- **lazydev.nvim:** Provides Lua development context through its dedicated plugin module.
+- **CodeCompanion:** Provides AI-assisted development functionality through its dedicated plugin configuration.
+- **DAP plugins:** Provide debugging capabilities through the shared DAP architecture and language-specific integrations.
 
 The presence of a Lua file under `lua/plugins/` is not, by itself, authorization to install its plugin.
 
@@ -347,7 +353,7 @@ It must not treat arbitrary `langs/` modules elsewhere on Neovim's runtime path 
 
 Discovery should be deterministic so the registry processes packs in a predictable order.
 
-The registry is responsible for coordinating declarations provided by discovered packs. It should distinguish configured servers from missing or unknown server configurations and avoid repeated setup effects when initialization is invoked more than once.
+The registry coordinates declarations provided by discovered packs. It should distinguish configured servers from missing or unknown server configurations and avoid repeated setup effects when initialization is invoked more than once.
 
 #### Language-pack contract
 
@@ -358,6 +364,8 @@ Language-specific extensions may also provide debugging, linting, formatting, or
 The registry coordinates language-server configuration and activation.
 
 A language pack should remain focused on its language-specific requirements rather than independently reimplementing shared LSP lifecycle behavior.
+
+See [Language Support](language-support.md), [Adding a Language](adding-a-language.md), and [Language Pack Decisions](../decisions/language-packs.md).
 
 #### Lua language support
 
@@ -459,6 +467,8 @@ The language-pack registry does not imply that completion, snippets, formatting,
 
 These remain separate decisions governed by the roadmap.
 
+See [LSP Architecture](lsp.md) and [LSP Configuration Decisions](../decisions/lsp-configuration.md).
+
 ## DAP Architecture
 
 Debug Adapter Protocol support is organized around shared configuration and language-specific extensions.
@@ -495,6 +505,8 @@ A configured adapter does not prove that its executable is installed or that an 
 
 DAP validation must distinguish configuration loading, adapter availability, successful attachment, and actual debugging behavior.
 
+See [DAP Configuration](../plugins/debugging/dap-configuration.md).
+
 ## Git, Project Navigation, and Sessions
 
 These workflows have separate responsibilities and dependency boundaries.
@@ -510,6 +522,8 @@ It does not install Git.
 User-facing Gitsigns mappings are registered centrally in `lua/config/keymaps.lua` and are buffer-local when Gitsigns attaches.
 
 The presence of Git and Gitsigns does not by itself prove that every Git workflow has been configured or tested.
+
+See [Git Integration](git-integration.md) and [Git Recovery](../maintenance/git-recovery.md).
 
 ### Project root detection
 
@@ -600,6 +614,8 @@ DAP mappings also follow the central mapping policy.
 
 Native functionality should not be redundantly redefined merely because it is available.
 
+See [Keymaps](keymaps.md).
+
 ## Dependency Policy
 
 Dependencies should be introduced only when required by the active stage.
@@ -637,15 +653,16 @@ Examples:
 
 The dependency inventory must distinguish required tools, optional tools, plugin dependencies, and platform-specific requirements.
 
+See [External Tools](external-tools.md).
+
 ## Scripts and Project Tooling
 
 The `scripts/` directory contains project-owned tooling for validation, smoke testing, platform-specific setup, and supporting development workflows.
 
-Its current organization is:
+Its organization includes:
 
 ```text
 scripts/
-├── check-syntax.lua
 ├── fixtures/
 ├── linux/
 ├── markdownlint/
@@ -710,21 +727,17 @@ These scripts support documentation and linting workflows. They are not part of 
 
 ### Windows tooling
 
-`scripts/windows/` contains Windows dependency and tooling modules, including:
+`scripts/windows/` contains Windows dependency and tooling modules.
 
-- Shared core and dependency infrastructure.
-- Neovim and editor-related dependencies.
-- Node.js and Python tooling.
-- Navigation and search utilities.
-- Compiler and Tree-sitter prerequisites.
-- ShellCheck, Bash, and PowerShell tooling.
-- Markdown, MDX, JSON, TOML, YAML, and SQL dependencies.
-- Additional language and external-tool integrations.
-- The Windows bootstrap orchestrator.
+The Windows dependency entry point is:
+
+`scripts/windows/win-depend.ps1`
 
 The Windows scripts have a defined provisioning scope. A successful run must not be interpreted as proof that every optional language integration or external tool in the repository is installed.
 
 The exact module responsibilities and execution order belong in the Windows installation and dependency documentation.
+
+See [Windows Installation](../platforms/windows/installation.md) and [Windows Configuration](../platforms/windows/configuration.md).
 
 ### Linux tooling
 
@@ -732,7 +745,9 @@ The exact module responsibilities and execution order belong in the Windows inst
 
 Its current files include `bash-shell.sh` and `install.sh`.
 
-Their responsibilities and supported use cases should be documented in the relevant Linux installation documentation. Their presence does not, by itself, establish cross-platform compatibility or prove that every installation workflow has been validated.
+Their responsibilities and supported use cases should be documented in the Linux installation documentation. Their presence does not, by itself, establish cross-platform compatibility or prove that every installation workflow has been validated.
+
+See [Linux Installation](../platforms/linux/installation.md).
 
 ### Script boundaries
 
@@ -750,10 +765,14 @@ Platform-specific installation procedures are maintained in the installation doc
 
 Relevant documentation includes:
 
-- `docs/architecture/win-install.md`
-- `docs/architecture/linux-install.md`
+- [Windows Installation](../platforms/windows/installation.md)
+- [Windows Configuration](../platforms/windows/configuration.md)
+- [Linux Installation](../platforms/linux/installation.md)
+- [Rust Installation on Windows](../platforms/windows/rust-installation.md)
 
-Installation scripts should validate prerequisites and existing configuration state before making changes.
+Windows dependency provisioning is handled through `scripts/windows/win-depend.ps1`. It is separate from manual configuration installation.
+
+Installation procedures should validate prerequisites and existing configuration state before making changes.
 
 The installation process must not assume that installing the repository automatically installs every external tool required by every optional language or integration.
 
@@ -771,24 +790,27 @@ Documentation is organized by purpose.
 docs/
 ├── architecture/
 ├── decisions/
+├── languages/
 ├── maintenance/
+├── platforms/
 └── plugins/
 ```
 
 ### `docs/architecture/`
 
-Contains architecture, language support, installation, dependency, workflow, and roadmap documentation.
+Contains architecture, language support, dependency, workflow, and roadmap documentation.
 
 Examples include:
 
 - `architecture.md`
-- `roadmap.md`
-- `dependencies.md`
+- `adding-a-language.md`
 - `external-tools.md`
-- `langs-support.md`
-- Language-specific support documents.
-- LSP and DAP documentation.
-- Platform installation guides.
+- `git-integration.md`
+- `keymaps.md`
+- `language-support.md`
+- `lsp.md`
+- `restart.md`
+- `roadmap.md`
 
 ### `docs/decisions/`
 
@@ -797,7 +819,13 @@ Records material architectural decisions and their rationale.
 Current decision documents include:
 
 - `language-packs.md`
-- `lspconfig.md`
+- `lsp-configuration.md`
+
+### `docs/languages/`
+
+Contains language-specific support documentation.
+
+Language documentation is organized by language or integration area, including C, C++, Docker, Go, JavaScript, Lua, Markdown, PowerShell, Python, Rust, Shell, web technologies, and data-language integrations.
 
 ### `docs/maintenance/`
 
@@ -805,9 +833,17 @@ Contains operational and repository-maintenance guidance.
 
 The current directory includes Git recovery documentation.
 
+### `docs/platforms/`
+
+Contains platform-specific installation and configuration instructions.
+
+The current documentation covers Linux and Windows, including Windows Rust toolchain installation.
+
 ### `docs/plugins/`
 
 Contains plugin-specific documentation, testing guidance, and implementation notes.
+
+Its current areas include AI integration, plugin policy and inventory, completion, debugging, syntax, and testing.
 
 The architecture document explains responsibilities and boundaries. Decision records explain why significant choices were made. The roadmap establishes implementation order and status. Dependency documentation establishes external requirements. Installation documentation establishes supported installation procedures.
 
@@ -1031,3 +1067,5 @@ The objective is not to reproduce another Neovim distribution's architecture.
 It is to maintain a minimal, understandable, reproducible Neovim configuration that can grow without losing predictability.
 
 > **Minimum installation. Compose the rest.**
+
+

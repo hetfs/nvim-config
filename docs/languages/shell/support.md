@@ -1,28 +1,34 @@
-# Shell Support
+# Shell Language Support
 
-Shell support provides language-server integration, diagnostics, formatting, and script execution for Bash and POSIX shell files.
+## Overview
 
-The implementation follows the project's native-first architecture. Neovim manages LSP activation through its native API, while external tools are installed and maintained outside Neovim.
+Shell support provides language-server integration, static diagnostics, formatting, and script execution for Bash and POSIX shell files.
 
-## Supported file types
+The implementation follows the project's native-first architecture: Neovim manages language-server configuration and activation through its native LSP API, while external tools are installed and maintained outside Neovim.
 
-| Language | File extensions | Filetypes |
-| --- | --- | --- |
+The integration separates language tooling from script execution. The Bash Language Server provides language intelligence and diagnostics, ShellCheck performs static analysis, shfmt handles formatting, and a buffer-local mapping provides script execution.
+
+## Supported filetypes
+
+| Language | File extensions | Neovim filetypes |
+|---|---|---|
 | POSIX shell | `.sh` | `sh` |
 | Bash | `.sh`, `.bash` | `sh`, `bash` |
 
-Filetype detection determines which language tools and formatters are available.
+The `.sh` extension is shared by POSIX shell and Bash scripts. Neovim's filetype detection determines the filetype used by the language pack. A `.bash` file is associated with the `bash` filetype.
+
+Both `sh` and `bash` are supported by the shell language integration.
 
 ## Tooling
 
 | Component | Tool | Purpose |
-| --- | --- | --- |
+|---|---|---|
 | Shell runtime | Bash | Execute shell scripts |
-| Language server | Bash Language Server (`bashls`) | Language intelligence and ShellCheck diagnostics |
+| Language server | Bash Language Server (`bashls`) | Language intelligence and diagnostics |
 | Static analysis | ShellCheck | Detect shell scripting issues |
 | Formatter | shfmt | Format shell scripts |
 | LSP client | Native Neovim LSP | Manage language-server communication |
-| Formatting integration | Conform.nvim | Run shfmt through the formatting resolver |
+| Formatting integration | Conform.nvim | Resolve and execute formatters |
 
 ### Language server
 
@@ -33,9 +39,9 @@ The Bash Language Server provides:
 - ShellCheck integration.
 - LSP-based editor features supported by the server.
 
-The server is defined through `nvim-lspconfig` and activated with Neovim's native LSP API.
+The server is configured through `nvim-lspconfig` and activated using Neovim's native LSP API.
 
-ShellCheck is configured as the diagnostic engine:
+ShellCheck is explicitly configured as the diagnostic executable:
 
 ```lua
 settings = {
@@ -45,9 +51,11 @@ settings = {
 },
 ```
 
+ShellCheck must be installed and available on `PATH` for the server to use it.
+
 ### Formatting
 
-`shfmt` handles formatting for both supported filetypes:
+`shfmt` is the formatter for both supported filetypes:
 
 ```lua
 formatters = {
@@ -56,21 +64,19 @@ formatters = {
 },
 ```
 
-Formatting preferences remain outside the language pack. Use `.editorconfig` to define project-level formatting rules.
+Formatting preferences are maintained outside the language pack. Project-level formatting rules belong in `.editorconfig`.
 
-The formatter receives the filename so it can discover applicable `.editorconfig` settings.
+The formatter receives the current filename so that it can discover applicable `.editorconfig` settings.
 
-Formatting is explicit through the project's formatting command. Shell support does not independently enable format-on-save.
+Formatting is invoked explicitly through the project's formatting command. Shell support does not independently enable format-on-save.
 
 ## Language pack
 
-Entry point:
+**Entry point:** `lua/langs/shell.lua`
 
-```text
-lua/langs/shell.lua
-```
+The shell language pack declares the supported filetypes, LSP configuration, formatter mappings, and external tool dependencies.
 
-The language pack declares filetypes, LSP configuration, formatter mappings, and external dependencies.
+The following illustrates the language pack configuration:
 
 ```lua
 return {
@@ -115,12 +121,14 @@ return {
 }
 ```
 
+The language pack declares the tools required by the integration. It does not install or update those tools.
+
 ## Script execution
 
-The shell plugin provides a buffer-local mapping for running the current shell script:
+The shell integration provides a buffer-local mapping for executing the current shell script.
 
 | Mapping | Description |
-| --- | --- |
+|---|---|
 | `<leader>cr` | Run shell script |
 
 The mapping is registered by the shell plugin setup function:
@@ -133,7 +141,7 @@ The plugin checks whether the shell language pack is enabled before registering 
 
 ### Mapping behavior
 
-The mapping is registered for supported Shell buffers through a `FileType` autocmd.
+The mapping is registered for supported shell buffers through a `FileType` autocmd.
 
 Its intended execution workflow is:
 
@@ -149,17 +157,17 @@ Bash must be available on `PATH` for script execution.
 
 ### Independent validation
 
-The mapping has been tested independently of the complete Shell integration.
+The mapping has been tested independently of the complete shell integration.
 
 The following checks have passed:
 
 - Mapping registration in Normal mode.
 - Buffer-local mapping registration.
 - Mapping description resolves to `Run shell script`.
-- Callback is registered successfully.
+- Callback registration.
 - `<leader>cr` resolves to `<Space>cr`.
-- A test Bash script executes successfully.
-- The terminal displays the expected script output.
+- Successful execution of a test Bash script.
+- Expected script output appears in the terminal.
 
 The successful execution test used:
 
@@ -177,32 +185,36 @@ Shell keymap test
 Bash version: ...
 ```
 
-Failure-condition testing remains in progress.
+Failure-condition testing remains pending.
 
 ## External dependencies
 
-External tools are managed outside Neovim. The language pack declares dependencies but does not install them.
+External tools are managed independently of Neovim. The language pack declares dependencies but does not install them.
 
 ### Required tools
 
 | Tool | Executable | Purpose |
-| --- | --- | --- |
+|---|---|---|
 | Bash | `bash` | Shell runtime |
-| Bash Language Server | `bash-language-server` | LSP integration |
+| Bash Language Server | `bash-language-server` | Language-server integration |
 | ShellCheck | `shellcheck` | Static analysis |
 | shfmt | `shfmt` | Formatting |
+
+The Bash Language Server also requires Node.js and npm.
 
 ### Windows
 
 On Windows, Git for Windows provides the Bash runtime.
 
-Expected executable:
+A typical installation provides:
 
 ```text
 C:\Program Files\Git\bin\bash.exe
 ```
 
-Add the Git `bin` directory to the user `PATH`:
+The Git `bin` directory must be available on `PATH` so Neovim and its child processes can resolve `bash.exe`.
+
+For a standard Git for Windows installation, the directory can be added to the user PATH with:
 
 ```powershell
 $gitBin = "$env:ProgramFiles\Git\bin"
@@ -212,36 +224,53 @@ $userPath = [Environment]::GetEnvironmentVariable(
     "User"
 )
 
-if (($userPath -split ";") -notcontains $gitBin) {
+$entries = @(
+    $userPath -split ';' |
+        Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+)
+
+if ($entries -notcontains $gitBin) {
+    $updatedPath = (@($entries) + $gitBin) -join ';'
+
     [Environment]::SetEnvironmentVariable(
         "Path",
-        "$userPath;$gitBin",
+        $updatedPath,
         "User"
     )
 }
 ```
 
-Install the remaining dependencies using the external installer:
+Restart the terminal or Neovim process after changing the user PATH.
+
+The project's Windows dependency provisioning entry point is:
 
 ```powershell
-.\scripts\install\core\bash-shell.ps1
+.\scripts\windows\bootstrap.ps1
 ```
 
-The installer provisions missing dependencies and verifies the available executables. It does not install Neovim plugins or modify the Neovim configuration.
+The Bash dependency module is maintained under:
+
+```text
+scripts/windows/09-bash.ps1
+```
+
+Use the bootstrap entry point for the project's normal Windows dependency provisioning workflow rather than treating an individual numbered module as an independent installer.
+
+The provisioning workflow installs or verifies external dependencies. It does not install Neovim plugins or modify the Neovim configuration.
 
 ### Linux and macOS
 
-Install the dependencies through the operating system's package manager or the project's external provisioning workflow.
+Install Bash, the Bash Language Server, ShellCheck, and shfmt through the operating system's package manager or the project's supported external provisioning workflow.
 
-The Bash Language Server requires Node.js and npm.
+Ensure that the Bash Language Server's Node.js and npm requirements are satisfied.
 
 ## Validation
 
-Validate each dependency independently before testing the editor integration.
+Validate external dependencies independently before testing the Neovim integration.
 
-### 1. Check executables
+### 1. Check executable availability
 
-Run:
+In PowerShell:
 
 ```powershell
 Get-Command bash -ErrorAction SilentlyContinue
@@ -250,13 +279,15 @@ Get-Command shellcheck -ErrorAction SilentlyContinue
 Get-Command shfmt -ErrorAction SilentlyContinue
 ```
 
+Each command should resolve to the expected executable.
+
 ### 2. Check Bash
 
 ```powershell
 bash --version
 ```
 
-### 3. Check the language server
+### 3. Check the Bash Language Server
 
 ```powershell
 bash-language-server --version
@@ -274,33 +305,27 @@ shellcheck --version
 shfmt --version
 ```
 
-### 6. Validate Neovim integration
+### 6. Validate Neovim LSP integration
 
-Open a Bash or shell file and check the following:
+Open a supported Bash or shell file and inspect LSP health:
 
 ```vim
 :checkhealth vim.lsp
 ```
 
-Verify that the language server is enabled:
+Check whether the language server is enabled:
 
 ```vim
 :lua print(vim.lsp.is_enabled("bashls"))
 ```
 
-Verify that it is attached to the current buffer:
+Check whether the server is attached to the current buffer:
 
 ```vim
 :lua print(vim.lsp.get_clients({ bufnr = 0, name = "bashls" })[1] ~= nil)
 ```
 
-Check the formatter:
-
-```vim
-:ConformInfo
-```
-
-The current buffer should report `shfmt` as ready.
+The server should be available and attached when the current buffer uses a supported filetype and the required dependencies are installed.
 
 ### 7. Validate diagnostics
 
@@ -312,7 +337,7 @@ Create a temporary Bash file:
 echo $1
 ```
 
-ShellCheck should report `SC2086` because the variable is not quoted.
+ShellCheck should report `SC2086` because the variable expansion is not quoted.
 
 Confirm that the diagnostic appears in Neovim and identifies ShellCheck as its source.
 
@@ -334,7 +359,19 @@ Create a shell script with intentionally inconsistent formatting and run:
 :Format
 ```
 
-Confirm that shfmt formats the buffer successfully.
+Confirm that:
+
+- Conform resolves `shfmt` for the current filetype.
+- Formatting completes successfully.
+- The resulting buffer follows the applicable formatting rules.
+
+Inspect formatter availability with:
+
+```vim
+:ConformInfo
+```
+
+The current buffer should report `shfmt` as ready.
 
 ### 9. Validate script execution
 
@@ -353,7 +390,7 @@ Confirm that:
 
 ### 10. Validate mapping registration
 
-Open a `.sh` file and confirm its filetype:
+Open a `.sh` file and confirm its detected filetype:
 
 ```vim
 :set filetype?
@@ -365,7 +402,7 @@ Inspect the mapping:
 :verbose nmap <leader>cr
 ```
 
-Inspect its complete mapping metadata:
+Inspect its mapping metadata:
 
 ```vim
 :lua vim.print(vim.fn.maparg("<leader>cr", "n", false, true))
@@ -374,9 +411,9 @@ Inspect its complete mapping metadata:
 Expected properties:
 
 | Property | Expected value |
-| --- | --- |
+|---|---|
 | Mode | `n` |
-| Buffer | `1` |
+| Buffer | `1` when inspected in the test buffer |
 | Description | `Run shell script` |
 | Callback | Lua function |
 | Non-recursive | `1` |
@@ -388,7 +425,7 @@ The mapping must be buffer-local and must not appear in unrelated buffers.
 Test the following scenarios independently:
 
 | Test | Expected behavior | Status |
-| --- | --- | --- |
+|---|---|---|
 | Unsaved changes | Buffer is saved before execution | Pending |
 | Unnamed buffer | Warning asks the user to save the script | Pending |
 | Bash unavailable | Warning reports that Bash is unavailable | Pending |
@@ -398,13 +435,14 @@ Test the following scenarios independently:
 ## Design decisions
 
 - Use the Bash Language Server for shell language intelligence.
-- Use ShellCheck for static analysis.
+- Use ShellCheck for static analysis and diagnostics.
 - Use shfmt for formatting.
 - Use Neovim's native LSP API for server activation.
 - Use Conform.nvim for formatter integration.
 - Keep external dependency installation outside Neovim.
+- Declare external dependencies in the language pack without installing them through the editor.
+- Do not use Mason to install or manage external tools.
 - Keep formatting preferences in project configuration rather than language-pack defaults.
-- Do not install or manage external tools through Mason.
 - Keep format-on-save disabled unless explicitly enabled by the user.
 - Register script execution as a buffer-local mapping.
 - Keep script execution independent of LSP activation and formatting.
@@ -414,7 +452,7 @@ Test the following scenarios independently:
 The following integration checks have passed in the Windows development environment:
 
 | Validation | Status |
-| --- | --- |
+|---|---|
 | Git for Windows Bash runtime | Passed |
 | Bash available on `PATH` | Passed |
 | Bash Language Server enabled | Passed |
@@ -435,6 +473,6 @@ The following integration checks have passed in the Windows development environm
 | Non-Shell buffer isolation | Pending |
 | Actual shfmt formatting test | Pending |
 
-The Shell pack is integrated with the language registry and editor tooling. Mapping registration and successful script execution have been independently verified.
+The shell language pack is integrated with the language registry and editor tooling. Language-server activation, diagnostics, formatter resolution, mapping registration, and successful script execution have been independently verified.
 
-The remaining work is to complete the script-execution failure-condition tests and validate actual formatting through Conform.nvim.
+The remaining validation work concerns script-execution failure conditions and an actual formatting test through Conform.nvim.
