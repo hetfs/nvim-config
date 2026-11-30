@@ -1,13 +1,13 @@
 # AI Integration Architecture
 
-| Field | Value |
-|---|---|
-| **Project** | `nvim-config` |
-| **Document** | `docs/architecture/ai.md` |
-| **Status** | In progress |
-| **Target Neovim version** | 0.13 |
-| **Minimum Neovim version** | 0.12 |
-| **Audience** | Maintainers and contributors |
+| Field                      | Value                        |
+| -------------------------- | ---------------------------- |
+| **Project**                | `nvim-config`                |
+| **Document**               | `docs/architecture/ai.md`    |
+| **Status**                 | In progress                  |
+| **Target Neovim version**  | 0.13                         |
+| **Minimum Neovim version** | 0.12                         |
+| **Audience**               | Maintainers and contributors |
 
 ## 1. Purpose
 
@@ -56,10 +56,10 @@ The AI registry MUST NOT be placed inside `lua/config/languages.lua`.
 
 The configuration boundaries are:
 
-| Configuration | Responsibility |
-|---|---|
-| `lua/config/languages.lua` | Language-pack activation |
-| `lua/config/ai.lua` | Global AI and provider activation |
+| Configuration              | Responsibility                    |
+| -------------------------- | --------------------------------- |
+| `lua/config/languages.lua` | Language-pack activation          |
+| `lua/config/ai.lua`        | Global AI and provider activation |
 
 This separation allows users to enable AI without activating additional language packs.
 
@@ -103,11 +103,11 @@ Provider initialization errors SHOULD identify the affected provider and the und
 
 AI integration consists of three independently managed layers.
 
-| Layer | Responsibility |
-|---|---|
-| AI configuration | Controls global and provider activation |
-| Provider modules | Install, initialize, and configure individual AI plugins |
-| Inference backends | Execute model inference outside Neovim |
+| Layer              | Responsibility                                           |
+| ------------------ | -------------------------------------------------------- |
+| AI configuration   | Controls global and provider activation                  |
+| Provider modules   | Install, initialize, and configure individual AI plugins |
+| Inference backends | Execute model inference outside Neovim                   |
 
 The architecture is:
 
@@ -166,13 +166,13 @@ docs/
 
 Responsibilities:
 
-| File | Responsibility |
-|---|---|
-| `lua/config/ai.lua` | Global AI and provider activation |
-| `lua/plugins/blink-edit.lua` | Next-edit prediction provider |
-| `lua/plugins/codecompanion.lua` | AI chat and inline editing provider |
-| `init.lua` | Conditional provider initialization |
-| `docs/architecture/ai.md` | AI architecture and implementation requirements |
+| File                            | Responsibility                                  |
+| ------------------------------- | ----------------------------------------------- |
+| `lua/config/ai.lua`             | Global AI and provider activation               |
+| `lua/plugins/blink-edit.lua`    | Next-edit prediction provider                   |
+| `lua/plugins/codecompanion.lua` | AI chat and inline editing provider             |
+| `init.lua`                      | Conditional provider initialization             |
+| `docs/architecture/ai.md`       | AI architecture and implementation requirements |
 
 No separate AI plugin manager or language-specific AI registry is required.
 
@@ -209,12 +209,12 @@ A provider is initialized only when both its provider switch and the global swit
 
 ### 5.2 Activation policy
 
-| Global AI | Provider | Result |
-|---|---|---|
-| Disabled | Disabled | Provider remains inactive |
-| Disabled | Enabled | Provider remains inactive |
-| Enabled | Disabled | Provider remains inactive |
-| Enabled | Enabled | Provider initializes |
+| Global AI | Provider | Result                    |
+| --------- | -------- | ------------------------- |
+| Disabled  | Disabled | Provider remains inactive |
+| Disabled  | Enabled  | Provider remains inactive |
+| Enabled   | Disabled | Provider remains inactive |
+| Enabled   | Enabled  | Provider initializes      |
 
 All providers MUST be disabled by default.
 
@@ -560,12 +560,12 @@ Neovim plugins act as clients.
 
 The architecture MUST distinguish:
 
-| Component | Responsibility |
-|---|---|
-| Neovim | Editor and integration host |
-| AI provider | User interaction and request construction |
-| Inference backend | Model execution and request processing |
-| Language model | Text generation and code assistance |
+| Component         | Responsibility                            |
+| ----------------- | ----------------------------------------- |
+| Neovim            | Editor and integration host               |
+| AI provider       | User interaction and request construction |
+| Inference backend | Model execution and request processing    |
+| Language model    | Text generation and code assistance       |
 
 The inference backend MUST NOT be treated as a Neovim plugin.
 
@@ -701,17 +701,17 @@ Temporary debugging MUST use an explicit user-controlled setting.
 
 AI integrations MUST respect existing configuration ownership.
 
-| Existing component | AI integration boundary |
-|---|---|
-| `config.languages` | No dependency |
-| `langs` | No dependency |
-| Native LSP | AI may consume context but does not replace it |
-| Blink completion | Separate completion workflow |
-| Conform | AI does not replace formatting |
-| Tree-sitter | Existing parser ownership remains unchanged |
-| Keymaps | AI mappings require explicit registration |
-| `vim.pack` | Existing native plugin installation mechanism |
-| Project management | AI does not own project discovery |
+| Existing component | AI integration boundary                        |
+| ------------------ | ---------------------------------------------- |
+| `config.languages` | No dependency                                  |
+| `langs`            | No dependency                                  |
+| Native LSP         | AI may consume context but does not replace it |
+| Blink completion   | Separate completion workflow                   |
+| Conform            | AI does not replace formatting                 |
+| Tree-sitter        | Existing parser ownership remains unchanged    |
+| Keymaps            | AI mappings require explicit registration      |
+| `vim.pack`         | Existing native plugin installation mechanism  |
+| Project management | AI does not own project discovery              |
 
 ### 10.1 Language independence
 
@@ -754,37 +754,37 @@ CodeCompanion's built-in commands MAY be used without adding custom global mappi
 
 Initial commands:
 
-| Command | Purpose |
-|---|---|
-| `:CodeCompanionChat` | Open an AI chat |
-| `:CodeCompanion` | Start inline editing |
-| `:CodeCompanionActions` | Open the action palette |
-| `:checkhealth codecompanion` | Check plugin health |
+| Command                      | Purpose                 |
+| ---------------------------- | ----------------------- |
+| `:CodeCompanionChat`         | Open an AI chat         |
+| `:CodeCompanion`             | Start inline editing    |
+| `:CodeCompanionActions`      | Open the action palette |
+| `:checkhealth codecompanion` | Check plugin health     |
 
 ## 12. Dependencies
 
 ### 12.1 Core requirements
 
-| Dependency | Used by | Requirement |
-|---|---|---|
-| Neovim 0.12+ | AI integration | Required |
-| `curl` | CodeCompanion HTTP requests | Required |
-| `plenary.nvim` | CodeCompanion | Required |
-| `blink-edit.nvim` | Predictive editing | Optional provider |
-| `codecompanion.nvim` | AI chat and editing | Optional provider |
-| Ollama | Selected CodeCompanion backend | Required only when using this backend |
+| Dependency           | Used by                        | Requirement                           |
+| -------------------- | ------------------------------ | ------------------------------------- |
+| Neovim 0.12+         | AI integration                 | Required                              |
+| `curl`               | CodeCompanion HTTP requests    | Required                              |
+| `plenary.nvim`       | CodeCompanion                  | Required                              |
+| `blink-edit.nvim`    | Predictive editing             | Optional provider                     |
+| `codecompanion.nvim` | AI chat and editing            | Optional provider                     |
+| Ollama               | Selected CodeCompanion backend | Required only when using this backend |
 
 Ollama is not a mandatory dependency of Neovim or the AI registry.
 
 ### 12.2 Optional dependencies
 
-| Dependency | Purpose |
-|---|---|
-| Tree-sitter YAML parser | Prompt library and skills support |
-| `ripgrep` | Search-related CodeCompanion tools |
-| `MarkItDown` | Webpage retrieval with supported adapters |
-| `sqlite3` | Reading Copilot tokens from a SQLite database |
-| Image utilities | Image MIME-type detection |
+| Dependency              | Purpose                                       |
+| ----------------------- | --------------------------------------------- |
+| Tree-sitter YAML parser | Prompt library and skills support             |
+| `ripgrep`               | Search-related CodeCompanion tools            |
+| `MarkItDown`            | Webpage retrieval with supported adapters     |
+| `sqlite3`               | Reading Copilot tokens from a SQLite database |
+| Image utilities         | Image MIME-type detection                     |
 
 Optional dependencies MUST NOT become mandatory startup requirements.
 
@@ -942,24 +942,24 @@ AI integrations MUST be validated independently.
 
 The following table distinguishes implemented configuration from behavior that still requires validation.
 
-| Component | Status |
-|---|---|
-| Independent AI registry | Implemented |
-| Global AI activation | Implemented |
-| Independent provider switches | Implemented |
-| Conditional provider initialization | Implemented |
-| `blink-edit` provider module | Existing configuration |
-| CodeCompanion provider module | Implemented |
-| Native `vim.pack` installation | Implemented |
-| Plenary dependency declaration | Implemented |
-| CodeCompanion chat commands | Verified working |
-| CodeCompanion inline command | Registered and executable |
-| Ollama backend installation | Pending verification |
-| Ollama model availability | Pending verification |
-| CodeCompanion chat through Ollama | Pending verification |
-| CodeCompanion inline editing through Ollama | Pending verification |
-| `blink-edit` backend connectivity | Pending verification |
-| AI-specific custom keymaps | Not implemented |
+| Component                                   | Status                    |
+| ------------------------------------------- | ------------------------- |
+| Independent AI registry                     | Implemented               |
+| Global AI activation                        | Implemented               |
+| Independent provider switches               | Implemented               |
+| Conditional provider initialization         | Implemented               |
+| `blink-edit` provider module                | Existing configuration    |
+| CodeCompanion provider module               | Implemented               |
+| Native `vim.pack` installation              | Implemented               |
+| Plenary dependency declaration              | Implemented               |
+| CodeCompanion chat commands                 | Verified working          |
+| CodeCompanion inline command                | Registered and executable |
+| Ollama backend installation                 | Pending verification      |
+| Ollama model availability                   | Pending verification      |
+| CodeCompanion chat through Ollama           | Pending verification      |
+| CodeCompanion inline editing through Ollama | Pending verification      |
+| `blink-edit` backend connectivity           | Pending verification      |
+| AI-specific custom keymaps                  | Not implemented           |
 
 The status of individual components MUST be updated as testing progresses.
 
