@@ -173,6 +173,9 @@ For Linux-specific installation instructions, see [Linux Installation](docs/plat
 
 The repository separates configuration, language support, plugins, documentation, and platform-specific tooling.
 
+<details>
+<summary><strong>Project Structure</strong></summary>
+
 ```text
 nvim-config/
 ├── docs/
@@ -212,6 +215,7 @@ nvim-config/
 ├── README.md
 └── stylua.toml
 ```
+</details>
 
 ### Main directories
 
@@ -243,7 +247,7 @@ For a deeper explanation, see:
 - [Language Support](docs/architecture/language-support.md)
 - [Adding a Language](docs/architecture/adding-a-language.md)
 - [LSP Architecture](docs/architecture/lsp-architecture.md)
-- [External Tools](docs/architecture/external-tools.md)
+- [External Tools](docs/architecture/platforms/windows/external-tools.md)
 
 ## 5. Language Support
 
@@ -432,7 +436,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## ☕ Support My Work
+## ☕ Support this project
 
 <h3 align="center">Tech is a tool. Real innovation comes from how we use it to empower others</h3>
 
@@ -445,9 +449,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 <p>
   <a href="https://m.facebook.com/profile.php?id=100090714730738">
     <img src="https://img.shields.io/badge/Facebook-0866FF?style=flat&amp;logo=facebook&amp;logoColor=white" alt="Facebook" />
-  </a>
-  <a href="https://t.me/+h941uu74P6I0NDY0">
-    <img src="https://img.shields.io/badge/Telegram-26A5E4?style=flat&amp;logo=telegram&amp;logoColor=white" alt="Telegram" />
   </a>
   <a href="https://x.com/hetf01">
     <img src="https://img.shields.io/badge/X-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="X" />
