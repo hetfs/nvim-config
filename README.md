@@ -430,6 +430,33 @@ Before proposing changes:
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 12. License
+---
+
+## ☕ Support My Work
+
+<div align="center">
+
+## Tech is a tool. Real innovation comes from how we use it to empower others
+
+[![Support: Buy Me a Coffee](https://img.shields.io/badge/Support-Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge\&logo=buymeacoffee\&logoColor=black)](https://www.buymeacoffee.com/hetfs01f)
+[![Facebook](https://raw.githubusercontent.com/maurodesouza/profile-readme-generator/master/src/assets/icons/social/facebook/default.svg)](https://m.facebook.com/profile.php?id=100090714730738)
+[![Telegram](https://raw.githubusercontent.com/maurodesouza/profile-readme-generator/master/src/assets/icons/social/telegram/default.svg)](https://t.me/+h941uu74P6I0NDY0)
+[![LinkedIn](https://raw.githubusercontent.com/maurodesouza/profile-readme-generator/master/src/assets/icons/social/linkedin/default.svg)](https://linkedin.com)
+[![X](https://raw.githubusercontent.com/maurodesouza/profile-readme-generator/master/src/assets/icons/social/twitter/default.svg)](https://x.com/hetf01)
+[![YouTube](https://raw.githubusercontent.com/maurodesouza/profile-readme-generator/master/src/assets/icons/social/youtube/default.svg)](https://youtube.com/@hetfs01)
+
+</div>
+
+---
 
 See [LICENSE](LICENSE).
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=hetfs%2Fhetfs%2Chetfs%2Fnvim-config&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&type=date&legend=top-left" />
+ </picture>
+</a>
