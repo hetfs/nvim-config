@@ -1,17 +1,33 @@
--- Stage 27: Tailwind CSS integration.
--- Enable Tailwind CSS LSP and buffer color highlighting.
+-- Provide Tailwind CSS language-server support and buffer color highlighting.
 --
--- Dependencies:
---   - nvim-lspconfig: Tailwind CSS LSP configuration
---   - @tailwindcss/language-server: Tailwind CSS language server
---   - Node.js and npm
---
--- Completion:
---   - Blink.cmp is managed separately.
---   - No nvim-cmp integration is required.
---
--- Plugin installed here:
+-- Plugin:
 --   - NvChad/nvim-colorizer.lua
+--
+-- External dependencies:
+--   - Node.js
+--   - Tailwind CSS Language Server
+--
+-- Install the language server outside Neovim:
+--   mise use -g npm:@tailwindcss/language-server
+--   mise reshim
+--
+-- Alternatively:
+--   npm install --global @tailwindcss/language-server
+--
+-- Verify the installation in PowerShell:
+--   tailwindcss-language-server --version
+--
+-- LSP:
+--   - nvim-lspconfig provides the Tailwind CSS server definition.
+--   - vim.lsp.enable() activates the server.
+--   - Blink.cmp handles completion independently.
+--
+-- Notes:
+--   - External executables are managed outside Neovim.
+--   - No automatic executable installation.
+--   - No Mason dependency.
+--   - No nvim-cmp integration.
+--   - Tailwind LSP provides additional color information to Colorizer.
 
 -- ============================================================
 -- Plugin installation
@@ -28,11 +44,8 @@ vim.pack.add({
 -- Tailwind CSS Language Server
 -- ============================================================
 
--- Install with:
---   npm install --global @tailwindcss/language-server
---
--- nvim-lspconfig provides the server definition.
--- Neovim 0.11+ uses vim.lsp.enable().
+-- The executable must already be installed and available in PATH.
+-- nvim-lspconfig supplies the server configuration.
 
 vim.lsp.enable("tailwindcss")
 
@@ -68,7 +81,7 @@ require("colorizer").setup({
       tailwind = {
         enable = true,
 
-        -- Obtain additional Tailwind colors from the LSP.
+        -- Use Tailwind CSS LSP for additional color information.
         lsp = true,
       },
     },

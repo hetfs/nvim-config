@@ -1,8 +1,10 @@
 # Windows Installation and Dependency Provisioning
 
+## Overview
+
 `nvim-config` requires **Neovim 0.12.0 or later** and is under active development.
 
-Windows configuration installation uses Neovim's standard Windows configuration and runtime-data directories. Dependency provisioning uses PowerShell 7 or later.
+Windows configuration installation uses Neovim's standard Windows configuration and runtime-data directories. Dependency provisioning requires PowerShell 7 or later.
 
 The installation process has two independent responsibilities:
 
@@ -10,6 +12,13 @@ The installation process has two independent responsibilities:
 2. **Dependency provisioning:** Install and verify the external tools required by the configuration.
 
 The dependency provisioning system prepares the external environment. It does not clone, install, or activate the Neovim configuration.
+
+There are also two ways to execute the dependency scripts:
+
+- **Repository-based execution:** Run the scripts from a local clone of `nvim-config`.
+- **Temporary-directory execution:** Download the Windows PowerShell scripts directly from GitHub and run them without cloning the entire repository.
+
+This separation keeps configuration management independent of external dependency installation.
 
 ## 1. Requirements
 
@@ -27,13 +36,13 @@ The dependency bootstrap provisions Git as part of its core setup. Git is theref
 
 The modular dependency bootstrap uses WinGet (`winget.exe`) for supported Windows package installations.
 
-Other dependencies may use npm, Python, Go, direct downloads, or their own installation mechanisms.
+Other dependencies may use npm, Python, Go, mise, direct downloads, or their own installation mechanisms.
 
 Some installations may require elevated privileges or user confirmation, depending on the package installer and machine configuration.
 
-## 2. Install Windows Dependencies
+## 2. Dependency Provisioning
 
-The modular Windows dependency bootstrap is maintained in:
+The Windows dependency provisioning system is maintained in:
 
 ```text
 scripts/windows/
@@ -47,9 +56,15 @@ scripts/windows/bootstrap.ps1
 
 The bootstrap initializes shared infrastructure, loads the numbered dependency modules, and invokes their initialization functions in the declared order.
 
-### 2.1 Run the dependency bootstrap
+The bootstrap provisions and verifies external dependencies. It does not install or activate the Neovim configuration.
 
-Open PowerShell 7, navigate to the project directory, and run:
+There are two supported ways to execute this process.
+
+### 2.1 Run from a local repository clone
+
+If the repository has already been cloned, open PowerShell 7 and navigate to the project directory.
+
+For example:
 
 ```powershell
 Set-Location "$env:LOCALAPPDATA\nvim"
@@ -59,41 +74,78 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File ".\scripts\windows\bootstrap.ps1"
 
 The bootstrap resolves its module paths relative to its own script directory.
 
-It does not install or activate the Neovim configuration. It only provisions and verifies external dependencies.
+### 2.2 Download and run from a temporary directory
 
-### 2.2 What the bootstrap installs
+A local repository clone is not required to run the Windows dependency bootstrap.
 
-The numbered modules provision the standard external tools required by the configuration.
+The Windows PowerShell scripts can be downloaded directly from the GitHub repository into a temporary directory. This approach retrieves only `.ps1` files from `scripts/windows`, rather than downloading the entire repository.
 
-These include:
+The download location is:
 
-- Neovim and its language providers.
-- Node.js and Python runtime support.
-- Filesystem navigation and search utilities.
-- Native compilers and Tree-sitter tooling.
-- Lua, Bash, and PowerShell development tools.
-- Markdown and MDX tooling.
-- JSON, TOML, YAML, and SQL tooling.
-- Additional utilities such as Tectonic, Ghostscript, ImageMagick, Mermaid CLI, and GitHub CLI.
+```text
+%TEMP%\nvim-config-windows
+```
 
-The module inventory and responsibilities are described in Section 5.
+Open PowerShell 7 and execute the following single-line command:
 
-## 3. Install Additional Standalone Tools
+```powershell
+$repo='hetfs/nvim-config'; $branch='main'; $dir=Join-Path $env:TEMP 'nvim-config-windows'; New-Item -ItemType Directory -Path $dir -Force | Out-Null; (Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/contents/scripts/windows?ref=$branch" -Headers @{'User-Agent'='nvim-config-bootstrap'}) | Where-Object { $_.type -eq 'file' -and $_.name -like '*.ps1' } | ForEach-Object { Invoke-WebRequest -Uri $_.download_url -OutFile (Join-Path $dir $_.name) }; & pwsh.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'bootstrap.ps1')
+```
+
+#### Execution sequence
+
+The command:
+
+1. Defines the GitHub repository and branch.
+2. Creates the temporary directory if it does not already exist.
+3. Queries the GitHub Contents API for files in `scripts/windows`.
+4. Selects regular files whose names end in `.ps1`.
+5. Downloads each selected script into the temporary directory.
+6. Executes the downloaded `bootstrap.ps1` using PowerShell 7.
+
+Only PowerShell scripts are downloaded. Other files in the directory are excluded.
+
+The downloaded bootstrap loads the numbered dependency modules and runs the configured provisioning workflow, including `19-web-servers.ps1`.
+
+#### Temporary directory retention
+
+The temporary directory is retained after execution. This makes the downloaded scripts available for subsequent use without repeating the download process.
+
+To open the directory:
+
+```powershell
+explorer.exe "$env:TEMP\nvim-config-windows"
+```
+
+To retrieve the latest scripts from the configured branch, run the download-and-bootstrap command again. Files with matching names are overwritten by the newly downloaded versions.
+
+### 2.3 Execution policy and PowerShell options
+
+The commands use:
+
+```powershell
+-NoProfile -ExecutionPolicy Bypass
+```
+
+These options apply to the PowerShell process launched for the command:
+
+- `-NoProfile` starts PowerShell without loading the user's profile.
+- `-ExecutionPolicy Bypass` allows the launched process to execute the scripts without changing the persistent execution policy.
+
+This does not permanently change the system or user's execution policy.
+
+## 3. Standalone Dependency Scripts
 
 Some development environments and utilities are provided through independent PowerShell scripts. These scripts are not executed by the main dependency orchestrator.
 
 Run them separately when you need their corresponding tools.
 
-Navigate to the Windows scripts directory:
-
-```powershell
-Set-Location "$env:LOCALAPPDATA\nvim\scripts\windows"
-```
-
 ### 3.1 Standalone script inventory
 
+The standalone scripts are maintained alongside the numbered modules in `scripts/windows/`.
+
 | Script | Purpose |
-|---|---|
+|:---|:---|
 | `ansible.ps1` | Ansible installation and environment setup |
 | `chezmoi.ps1` | chezmoi installation and configuration management |
 | `c_cpp.ps1` | C and C++ development environment |
@@ -104,9 +156,15 @@ Set-Location "$env:LOCALAPPDATA\nvim\scripts\windows"
 | `python.ps1` | Python development tools: uv, ty, Ruff, and pytest |
 | `rust.ps1` | Rust toolchain installation and setup |
 
-### 3.2 Running standalone scripts
+### 3.2 Run standalone scripts from the repository
 
-Run a standalone script directly from the Windows scripts directory.
+If the repository is cloned locally, navigate to the Windows scripts directory:
+
+```powershell
+Set-Location "$env:LOCALAPPDATA\nvim\scripts\windows"
+```
+
+Run the required standalone script directly.
 
 For example, install Rust development tools:
 
@@ -130,7 +188,39 @@ Each standalone script manages its own installation workflow, prerequisites, env
 
 Running a standalone script does not rerun the complete dependency bootstrap.
 
-### 3.3 Python development tools
+### 3.3 Run standalone scripts from the temporary directory
+
+If the scripts were downloaded using Section 2.2, they can be executed directly from the retained temporary directory.
+
+Use:
+
+```powershell
+& pwsh.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\nvim-config-windows\SCRIPT-NAME.ps1"
+```
+
+Replace `SCRIPT-NAME.ps1` with the filename of the standalone script.
+
+For example, run LuaRocks:
+
+```powershell
+& pwsh.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\nvim-config-windows\luarocks.ps1"
+```
+
+Run Docker:
+
+```powershell
+& pwsh.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\nvim-config-windows\docker.ps1"
+```
+
+Run Rust:
+
+```powershell
+& pwsh.exe -NoProfile -ExecutionPolicy Bypass -File "$env:TEMP\nvim-config-windows\rust.ps1"
+```
+
+The temporary-directory approach does not require navigating into the directory or cloning the repository.
+
+### 3.4 Python development tools
 
 Python runtime provisioning and Python development tooling are separate responsibilities.
 
@@ -139,7 +229,7 @@ The modular dependency bootstrap handles the Python runtime and Neovim provider 
 The standalone `python.ps1` script installs additional Python development tools:
 
 | Tool | Purpose |
-|---|---|
+|:---|:---|
 | `uv` | Python project and environment management |
 | `ty` | Python language server |
 | Ruff | Python linting and formatting |
@@ -161,7 +251,7 @@ Reruns the installers and reinstalls the `uv`-managed pytest tool.
 
 The standalone script does not replace the Python runtime or Neovim provider responsibilities handled by the modular bootstrap.
 
-### 3.4 Standalone script notes
+### 3.5 Standalone script notes
 
 - Run standalone scripts from PowerShell 7 or later.
 - Some scripts require additional system components or elevated privileges.
@@ -257,7 +347,7 @@ This step is optional. Skip it if you want to retain the original repository his
 
 Removing `.git` prevents normal Git-based updates from the original repository.
 
-## 5. Modular Dependency Bootstrap
+## 5. Modular Dependency Bootstrap Architecture
 
 The modular bootstrap is the primary provisioning process for the standard Neovim dependency set.
 
@@ -271,7 +361,7 @@ The bootstrap initializes shared infrastructure, loads the required numbered mod
 
 ### 5.1 Directory structure
 
-The Windows dependency scripts are maintained in `scripts/windows/`.
+The Windows dependency scripts are organized as follows:
 
 ```text
 scripts/
@@ -295,6 +385,7 @@ scripts/
     ├── 16-yaml.ps1
     ├── 17-sql-tools.ps1
     ├── 18-external.ps1
+    ├── 19-web-servers.ps1
     ├── bootstrap.ps1
     │
     ├── ansible.ps1
@@ -311,7 +402,7 @@ scripts/
 The scripts have two distinct roles:
 
 | Script group | Purpose | Execution |
-|---|---|---|
+|:---|:---|:---|
 | `bootstrap.ps1` and numbered modules | Provision the standard Neovim dependency set | Orchestrated by `bootstrap.ps1` |
 | Standalone scripts | Provision additional tools and development environments | Executed individually |
 
@@ -345,7 +436,7 @@ The core module must be loaded and initialized before the other dependency modul
 The numbered modules organize dependencies by category and execution order.
 
 | Module | Responsibility | Main dependencies and tools |
-|---|---|---|
+|:---|:---|:---|
 | `00-core.ps1` | Shared infrastructure and foundational dependencies | WinGet, Git, Lazygit, cURL, foundational utilities |
 | `01-neovim.ps1` | Neovim installation and verification | Neovim |
 | `02-node.ps1` | Node.js runtime and Neovim provider | Node.js, npm, `neovim` |
@@ -365,8 +456,9 @@ The numbered modules organize dependencies by category and execution order.
 | `16-yaml.ps1` | YAML language support | YAML Language Server, Prettier |
 | `17-sql-tools.ps1` | SQL development tools | SQL Formatter, SQLS |
 | `18-external.ps1` | Additional external utilities | Tectonic, Ghostscript, ImageMagick, Mermaid CLI, GitHub CLI |
+| `19-web-servers.ps1` | Web development language-server tooling | Tailwind CSS Language Server (`npm:@tailwindcss/language-server`), mise |
 
-The table describes the module responsibilities and associated tools. Each module's implementation is authoritative for its exact installation commands, package identifiers, version policies, and verification behavior.
+The table describes module responsibilities and associated tools. Each module's implementation is authoritative for its exact installation commands, package identifiers, version policies, and verification behavior.
 
 ### 5.4 Bootstrap execution lifecycle
 
@@ -393,7 +485,9 @@ The bootstrap validates its declared module definitions, including:
 
 **Stage 3 — Load dependency modules**
 
-The bootstrap dot-sources the numbered modules in the declared order. This makes their functions available in the current PowerShell scope.
+The bootstrap dot-sources the numbered modules in the declared order, including `19-web-servers.ps1`.
+
+This makes their functions available in the current PowerShell scope.
 
 **Stage 4 — Initialize dependency modules**
 
@@ -401,12 +495,20 @@ The bootstrap verifies that each expected initializer function exists and invoke
 
 Each module handles its own dependency installation, verification, and state updates. Shared execution helpers collect failures.
 
+The web-server module uses:
+
+```powershell
+Initialize-WinDependWebServers
+```
+
+It checks its prerequisites, installs the Tailwind CSS Language Server through mise when necessary, refreshes mise shims after installation, and verifies the executable and installed npm package metadata.
+
 **Stage 5 — Report the result**
 
 The bootstrap reports the final provisioning state and returns an appropriate process exit code.
 
 | Exit code | Meaning |
-|---|---|
+|:---|:---|
 | `0` | All required bootstrap operations completed successfully |
 | `1` | One or more bootstrap operations failed |
 
@@ -430,7 +532,7 @@ Write-Status -Level ERROR -Message "Dependency verification failed."
 Supported levels:
 
 | Level | Purpose |
-|---|---|
+|:---|:---|
 | `INFO` | Reports an operation or informational message |
 | `OK` | Reports successful completion |
 | `WARN` | Reports a non-fatal issue |
@@ -480,6 +582,16 @@ These helpers centralize supported package installation, PATH refresh, and insta
 
 Individual modules should reuse shared helpers where appropriate instead of duplicating package-management logic.
 
+Modules using other package managers should retain their package-manager-specific installation and verification workflows.
+
+For example, `19-web-servers.ps1` uses mise to manage the global npm package:
+
+```text
+npm:@tailwindcss/language-server
+```
+
+It does not use WinGet to install the Tailwind CSS Language Server.
+
 ### 6.5 PATH management
 
 The core module provides PATH-related helpers, including:
@@ -491,6 +603,8 @@ The core module provides PATH-related helpers, including:
 
 Modules that install tools into custom directories may also manage their own PATH entries when necessary.
 
+The web-server module refreshes mise executable shims after installing its managed npm package.
+
 ### 6.6 Shared dependency state
 
 The bootstrap and modules use shared state to exchange installation results and dependency information.
@@ -498,7 +612,7 @@ The bootstrap and modules use shared state to exchange installation results and 
 The core state includes properties such as:
 
 | Property | Purpose |
-|---|---|
+|:---|:---|
 | `Initialized` | Indicates whether core initialization succeeded |
 | `Failed` | Indicates whether a dependency operation failed |
 | `InstalledAnyPackage` | Tracks whether a package was installed |
@@ -507,7 +621,17 @@ The core state includes properties such as:
 | `PythonPrefixArgs` | Arguments required to invoke the selected Python interpreter |
 | `PythonVersion` | Verified Python version |
 
-Individual modules may extend shared state with properties for their own tools, such as `NodePath`, `NpmPath`, `MdxLanguageServerPath`, `TaploPath`, and `SqlFormatterPath`.
+Individual modules may extend shared state with properties for their own tools, such as:
+
+| Property | Module | Purpose |
+|:---|:---|:---|
+| `NodePath` | `02-node.ps1` | Resolved Node.js executable path |
+| `NpmPath` | `02-node.ps1` | Resolved npm executable path |
+| `MdxLanguageServerPath` | `12-mdx.ps1` | Resolved MDX language-server executable path |
+| `TaploPath` | `15-toml.ps1` | Resolved Taplo executable path |
+| `SqlFormatterPath` | `17-sql-tools.ps1` | Resolved SQL Formatter executable path |
+| `TailwindLanguageServerPath` | `19-web-servers.ps1` | Resolved Tailwind CSS Language Server executable path |
+| `TailwindLanguageServerVersion` | `19-web-servers.ps1` | Verified Tailwind CSS Language Server package version |
 
 The actual state properties are defined by the core and consuming modules. The examples above should be kept synchronized with those implementations.
 
@@ -518,11 +642,11 @@ Because the scripts use strict PowerShell mode, modules must define their state 
 The bootstrap supports different installation mechanisms according to how each dependency is distributed.
 
 | Installation mechanism | Purpose | Examples |
-|---|---|---|
+|:---|:---|:---|
 | WinGet | Windows package installation | Git, Lazygit, ShellCheck, Neovim, ImageMagick, GitHub CLI, Taplo |
 | npm | Node.js tools, formatters, and language servers | Bash Language Server, markdownlint-cli2, markdown-toc, Prettier, YAML Language Server, SQL Formatter, Mermaid CLI |
 | Python and pip | Python packages and Neovim provider | `pynvim` |
-| mise | Managed development tools | Node.js, dprint, MDX language server |
+| mise | Managed development tools and global npm packages | Node.js, dprint, MDX language server, Tailwind CSS Language Server |
 | Go | Go-based development tools | SQLS |
 | Direct downloads and installers | Tools distributed through release archives or standalone installers | jq-lsp, Tectonic, Ghostscript, PowerShell Editor Services |
 
@@ -531,6 +655,10 @@ The Python runtime is provisioned through the core infrastructure. The Python pr
 The standalone `python.ps1` script provides additional Python development tooling, including `uv`, `ty`, Ruff, and pytest.
 
 The MDX module also supports optional workspace-specific TypeScript configuration. This is separate from its global MDX language server setup.
+
+The web-server module provisions the Tailwind CSS Language Server through mise. It relies on the mise and Node.js installations established by earlier dependency modules.
+
+It does not install mise, Node.js, or npm. It uses the existing mise installation to manage the global npm package and refreshes executable shims after installation.
 
 Some direct-download installations use additional integrity checks. For example, downloaded binaries may be verified against configured SHA-256 checksums.
 
@@ -552,6 +680,16 @@ stylua --version
 taplo --version
 ```
 
+For the Tailwind CSS Language Server, verification checks:
+
+- Whether the language-server executable is available.
+- Whether mise can locate the managed npm package installation.
+- Whether the installation directory exists.
+- Whether the expected npm package metadata can be located.
+- Whether the package metadata contains a valid version.
+
+The module reads the package version from `package.json` rather than invoking the language server with an unsupported `--version` argument.
+
 Depending on the tool, verification may include:
 
 - Confirming that the executable exists.
@@ -560,6 +698,7 @@ Depending on the tool, verification may include:
 - Confirming that command resolution points to the expected installation.
 - Checking required runtime dependencies.
 - Confirming that installation directories or startup scripts exist.
+- Checking package metadata and installed package identity.
 
 Each module determines whether a missing or incorrectly configured dependency should be reported as a failure or warning.
 
@@ -626,6 +765,12 @@ Verify that:
 4. The initializer name matches the corresponding bootstrap entry.
 5. Core initialization completes before dependent modules run.
 
+For the web-server module, the expected initializer is:
+
+```powershell
+Initialize-WinDependWebServers
+```
+
 ### 9.4 The property `Source` cannot be found
 
 `Get-Application` returns a string path.
@@ -679,7 +824,72 @@ Check the relevant module's version policy before reinstalling or updating the t
 
 Some modules enforce exact versions, while others only verify that a suitable executable is available. Do not assume that every module automatically upgrades an existing installation.
 
-### 9.8 A provisioning operation fails
+### 9.8 mise is unavailable
+
+The Tailwind CSS Language Server module requires mise to be installed and available on PATH.
+
+Check:
+
+```powershell
+Get-Command mise.exe -ErrorAction SilentlyContinue
+mise --version
+```
+
+The web-server module does not install mise. Run the appropriate prerequisite provisioning or install mise separately before running `19-web-servers.ps1`.
+
+### 9.9 Node.js is unavailable
+
+The Tailwind CSS Language Server is distributed as an npm package and requires Node.js.
+
+Check:
+
+```powershell
+Get-Command node.exe -ErrorAction SilentlyContinue
+node --version
+npm --version
+```
+
+Run the Node.js dependency module before the web-server module if Node.js is missing.
+
+The web-server module does not install Node.js or npm.
+
+### 9.10 Tailwind CSS Language Server is not found
+
+Check whether the executable is available:
+
+```powershell
+Get-Command tailwindcss-language-server.cmd -ErrorAction SilentlyContinue
+```
+
+Check whether mise can locate the managed package:
+
+```powershell
+mise where npm:@tailwindcss/language-server
+```
+
+If the package was installed but the executable is unavailable, refresh the mise shims:
+
+```powershell
+mise reshim
+```
+
+Then open a new PowerShell session if necessary and check command resolution again.
+
+### 9.11 Tailwind CSS Language Server package verification fails
+
+The web-server module verifies the installed npm package using its `package.json` metadata.
+
+If verification fails, inspect:
+
+- Whether the mise-managed installation directory exists.
+- Whether the `@tailwindcss/language-server` package is present.
+- Whether its `package.json` is readable.
+- Whether the package metadata contains a valid version.
+- Whether the executable is available through the current PATH.
+
+The module does not use an unsupported language-server `--version` argument as a verification method.
+
+### 9.12 A provisioning operation fails
 
 Review the error message and final status report to identify the affected module or standalone script.
 
@@ -701,7 +911,8 @@ When adding a module:
 6. Implement installation and verification inside the module.
 7. Add its filename and initializer function to the bootstrap inventory.
 8. Ensure it runs after its prerequisites.
-9. Update the documentation.
+9. Update the directory structure and dependency module inventory documentation.
+10. Add or update relevant troubleshooting guidance.
 
 When removing or renaming a module:
 
@@ -729,6 +940,8 @@ Prefer core helpers for application discovery, WinGet installation, PATH refresh
 
 Keep package-specific installation and verification logic inside the relevant module.
 
+Modules using mise, npm, Go, Python, or direct downloads should retain their respective package-manager-specific workflows.
+
 Avoid inconsistent return types. In particular, executable-discovery helpers should have clearly defined return types so that modules do not treat string paths as objects.
 
 ### 10.4 PowerShell compatibility and error handling
@@ -750,16 +963,50 @@ Maintain compatibility by following these practices:
 - Keep function names and responsibilities consistent.
 - Avoid silently suppressing installation or verification failures.
 
+### 10.5 Maintaining web development language-server tooling
+
+`19-web-servers.ps1` is responsible for web development language-server provisioning.
+
+Its current responsibility is the Tailwind CSS Language Server.
+
+When maintaining this module:
+
+- Keep mise and Node.js as external prerequisites.
+- Do not install or upgrade mise, Node.js, or npm from this module.
+- Manage the global npm package through mise.
+- Skip installation when the language-server executable is already available.
+- Refresh mise shims after installation.
+- Verify the executable and installed package metadata.
+- Record the executable path and verified package version in shared state.
+- Do not use unsupported command-line arguments to verify the language server.
+- Keep installation and verification independent of Neovim startup.
+
+The module initializer is:
+
+```powershell
+Initialize-WinDependWebServers
+```
+
+Its shared state properties are:
+
+```powershell
+TailwindLanguageServerPath
+TailwindLanguageServerVersion
+```
+
+Future web development language servers can be incorporated into this module when they share its provisioning responsibilities and prerequisites. Otherwise, separate modules should be preferred to preserve clear dependency boundaries.
+
 ## 11. Installation Locations
 
 Neovim and the provisioning system use the following standard Windows locations:
 
 | Path | Purpose |
-|---|---|
+|:---|:---|
 | `%LOCALAPPDATA%\nvim` | Active Neovim configuration |
 | `%LOCALAPPDATA%\nvim.bak` | Backup of the previous configuration |
 | `%LOCALAPPDATA%\nvim-data` | Neovim runtime data |
 | `%LOCALAPPDATA%\nvim-data.bak` | Optional backup of previous runtime data |
+| `%TEMP%\nvim-config-windows` | Temporary directory containing downloaded PowerShell scripts |
 | `scripts/windows/` | Dependency modules, orchestrator, and standalone scripts inside the project checkout |
 
 Configuration files and runtime data are managed separately. Backing up the configuration does not automatically back up runtime data.
@@ -776,12 +1023,14 @@ Configuration files and runtime data are managed separately. Backing up the conf
 The Windows installation and provisioning process separates configuration management from external dependency management.
 
 | Responsibility | Managed by |
-|---|---|
+|:---|:---|
 | Standard Neovim dependency provisioning | `scripts/windows/bootstrap.ps1` |
 | Additional development environments and utilities | Standalone scripts |
 | Shared installation infrastructure | `00-core.ps1` |
 | Dependency module loading and orchestration | `bootstrap.ps1` |
 | Dependency installation and verification | Numbered modules and standalone scripts |
+| Web development language-server provisioning | `19-web-servers.ps1` |
+| Tailwind CSS Language Server package management | mise |
 | Neovim configuration installation and activation | Manual installation procedure |
 
 Neither the modular bootstrap nor the standalone scripts are responsible for:
@@ -802,6 +1051,9 @@ Configuration installation remains a manual process. The project does not use a 
 - WinGet is required for supported package installations that use it.
 - The modular dependency entry point is `scripts/windows/bootstrap.ps1`.
 - Numbered modules provision the standard Neovim dependency set.
+- `19-web-servers.ps1` provisions the Tailwind CSS Language Server through mise.
+- The web-server module requires existing mise and Node.js installations.
+- The web-server module does not install mise, Node.js, or npm.
 - Additional development environments and utilities are provided through standalone scripts.
 - Configuration installation is manual; there is no supported `install.ps1` configuration installer.
 - The installation procedure does not perform an automated local Neovim smoke test.
@@ -810,7 +1062,9 @@ Configuration installation remains a manual process. The project does not use a 
 
 ## 14. Architecture Overview
 
-The Windows dependency provisioning system has two execution paths:
+The Windows dependency provisioning system has two execution paths.
+
+### 14.1 Dependency provisioning
 
 ```text
               Windows Dependency Provisioning
@@ -832,14 +1086,33 @@ The Windows dependency provisioning system has two execution paths:
                 v
         Numbered Dependency Modules
                 |
-                v
-       Installation and Verification
-                |
-                v
-          Final Bootstrap Result
+                +-----------------------+
+                |                       |
+                v                       v
+       01-core-dependent          19-web-servers.ps1
+       dependency modules                 |
+                |                         v
+                |                    Prerequisite Checks
+                |                    (mise and Node.js)
+                |                         |
+                |                         v
+                |                    mise npm Package
+                |                    Installation
+                |                         |
+                |                         v
+                |                    Shim Refresh
+                |                         |
+                |                         v
+                |                    Executable and
+                |                    Package Verification
+                |                         |
+                +------------+------------+
+                             |
+                             v
+                   Final Bootstrap Result
 ```
 
-Configuration installation is a separate process:
+### 14.2 Configuration installation
 
 ```text
           Configuration Installation
@@ -859,7 +1132,10 @@ Configuration installation is a separate process:
 
 The modular bootstrap provides an ordered provisioning process for the standard Neovim dependency set. Standalone scripts preserve independent installation workflows for additional tools and development environments.
 
-This separation keeps the provisioning system maintainable and extensible without forcing every available tool into a single installation sequence.
+The web-server module extends the modular provisioning sequence with dedicated web development language-server tooling. It uses the existing mise and Node.js installations to manage and verify the Tailwind CSS Language Server independently of Neovim configuration installation.
+
+Repository-based execution and temporary-directory execution provide alternative ways to access the same Windows PowerShell scripts. Neither approach changes the separation between dependency provisioning and configuration installation.
+
+This architecture keeps the provisioning system maintainable and extensible without forcing every available tool into a single installation sequence.
 
 **Minimum installation. Compose the rest.**
-

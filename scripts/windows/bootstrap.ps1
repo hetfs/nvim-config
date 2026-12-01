@@ -118,7 +118,10 @@ $Modules = @(
         File     = '18-external.ps1'
         Function = 'Initialize-WinDependExternal'
     }
-)
+    @{
+        File     = '19-web-servers.ps1'
+        Function = 'Initialize-WinDependWebServers'
+    })
 
 # ---------------------------------------------------------------------------
 # Validate module definitions

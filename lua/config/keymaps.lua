@@ -90,8 +90,15 @@ map("n", "<leader>th", "<cmd>split | terminal<CR>", {
   desc = "Open horizontal terminal",
 })
 
+-- Exit terminal input mode.
 map("t", "<Esc>", "<C-\\><C-n>", {
   desc = "Exit terminal mode",
+})
+
+-- Exit terminal input mode using jk.
+map("t", "jk", "<C-\\><C-n>", {
+  desc = "Exit terminal mode",
+  nowait = true,
 })
 
 -- Navigate between windows directly from terminal mode.
@@ -111,6 +118,7 @@ map("t", "<A-l>", "<C-\\><C-n><C-w>l", {
   desc = "Focus right window",
 })
 
+-- Close the current terminal window.
 map("n", "<leader>tq", function()
   if vim.bo.buftype ~= "terminal" then
     vim.notify("Current buffer is not a terminal", vim.log.levels.WARN)
@@ -2048,6 +2056,29 @@ end, {
 
 map("n", "<leader>de", dapui.eval, {
   desc = "DAP: Evaluate expression",
+})
+
+-- ============================================================
+-- Window maximizer
+-- ============================================================
+
+local function toggle_window_maximizer()
+  require("config.window-maximizer").toggle()
+end
+
+-- Normal mode.
+vim.keymap.set("n", "<leader>wm", toggle_window_maximizer, {
+  desc = "Window: maximize/restore split",
+  silent = true,
+})
+
+-- Terminal mode.
+vim.keymap.set("t", "<leader>wm", function()
+  vim.cmd("stopinsert")
+  toggle_window_maximizer()
+end, {
+  desc = "Window: maximize/restore terminal",
+  silent = true,
 })
 
 return M
