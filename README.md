@@ -428,34 +428,57 @@ Before proposing changes:
 - Validate changes using the available checks.
 - Update documentation when behavior or project structure changes.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## ☕ Support the Project
+## ☕ Support My Work
 
-\<div align="center">
+<h3 align="center">Tech is a tool. Real innovation comes from how we use it to empower others</h3>
 
-### Technology is a tool. Real innovation lies in how we use it to empower others.
+<div align="center">
 
+<a href="https://www.buymeacoffee.com/hetfs01f">
+  <img src="https://img.shields.io/badge/Support-Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&amp;logo=buymeacoffee&amp;logoColor=black" alt="Support my work on Buy Me a Coffee" />
+</a>
 
+<p>
+  <a href="https://m.facebook.com/profile.php?id=100090714730738">
+    <img src="https://img.shields.io/badge/Facebook-0866FF?style=flat&amp;logo=facebook&amp;logoColor=white" alt="Facebook" />
+  </a>
+  <a href="https://t.me/+h941uu74P6I0NDY0">
+    <img src="https://img.shields.io/badge/Telegram-26A5E4?style=flat&amp;logo=telegram&amp;logoColor=white" alt="Telegram" />
+  </a>
+  <a href="https://x.com/hetf01">
+    <img src="https://img.shields.io/badge/X-000000?style=flat&amp;logo=x&amp;logoColor=white" alt="X" />
+  </a>
+  <a href="https://youtube.com/@hetfs01">
+    <img src="https://img.shields.io/badge/YouTube-FF0000?style=flat&amp;logo=youtube&amp;logoColor=white" alt="YouTube" />
+  </a>
+</p>
 
-**Connect with me**
-
-
-
-\
-
-
-\</div>
+</div>
 
 ---
 
-## 📄 License
+See [LICENSE](LICENSE).
 
-This project is distributed under the terms of the [LICENSE](LICENSE).
+## Star History
 
-## ⭐ Star History
-
-\<a href="[https://www.star-history.com/?repos=hetfs%2Fhetfs%2Chetfs%2Fnvim-config&type=date&legend=top-left](https://www.star-history.com/?repos=hetfs%2Fhetfs%2Chetfs%2Fnvim-config\&type=date\&legend=top-left)">   \<picture>     \<source       media="(prefers-color-scheme: dark)"       srcset="[https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&type=date&theme=dark&legend=top-left](https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config\&type=date\&theme=dark\&legend=top-left)"     />     \<source       media="(prefers-color-scheme: light)"       srcset="[https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&type=date&legend=top-left](https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config\&type=date\&legend=top-left)"     />     \<img       alt="Star History Chart"       src="[https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&type=date&legend=top-left](https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config\&type=date\&legend=top-left)"     />   \</picture> \</a>
+<a href="https://www.star-history.com/?repos=hetfs%2Fhetfs%2Chetfs%2Fnvim-config&amp;type=date&amp;legend=top-left">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&amp;type=date&amp;theme=dark&amp;legend=top-left"
+    />
+    <source
+      media="(prefers-color-scheme: light)"
+      srcset="https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&amp;type=date&amp;legend=top-left"
+    />
+    <img
+      alt="Star history chart for hetfs/hetfs and hetfs/nvim-config"
+      src="https://api.star-history.com/chart?repos=hetfs/hetfs%2Chetfs/nvim-config&amp;type=date&amp;legend=top-left"
+    />
+  </picture>
+</a>
 
